@@ -42,6 +42,12 @@ pub struct Config {
     pub target_name: String,
     /// Folder backed up when no source exists yet (M1: the only source).
     pub default_source: Option<PathBuf>,
+    /// The folder browser for sources stays inside this directory.
+    pub sources_root: PathBuf,
+    /// Address of the UI, linked from Home Assistant.
+    pub public_url: Option<String>,
+    /// Overrides the MQTT password stored in the UI.
+    pub mqtt_password: Option<Secret>,
     pub rustic: RusticConfig,
 }
 
@@ -161,6 +167,9 @@ impl Config {
             storage_quota_bytes: quota_gb.filter(|g| *g > 0.0).map(|g| (g * 1e9) as u64),
             target_name: v("TARGET_NAME").unwrap_or_else(|| repository_host(&repository)),
             default_source: v("DEFAULT_SOURCE").map(PathBuf::from),
+            sources_root: PathBuf::from(v("SOURCES_ROOT").unwrap_or_else(|| "/sources".into())),
+            public_url: v("PUBLIC_URL"),
+            mqtt_password: secret(&format!("{p}MQTT_PASSWORD"))?,
             rustic: RusticConfig {
                 cache_dir: v("CACHE_DIR")
                     .map(PathBuf::from)

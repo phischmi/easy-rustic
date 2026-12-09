@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}Einstellungen{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <h1>Einstellungen</h1>
+    <p class="muted">Verbindung zu Home Assistant, Zeitplan und Hinweise auf nicht gesicherte Ordner.</p>
+  </div>
+</header>
+
+{% if let Some(e) = error %}<p class="alert" role="alert">{{ e }}</p>{% endif %}
+{% if saved.is_some() %}<p class="notice" role="status">Gespeichert.</p>{% endif %}
+
+<section class="card stack" id="mqtt">
+  <div class="card-head">
+    <h2>Home Assistant (MQTT)</h2>
+    <span class="pill tone-{{ connection.1 }}">{{ connection.0 }}</span>
+  </div>
+  <p class="muted">easy-rustic meldet sich über den MQTT-Broker bei Home Assistant an, z. B. beim Mosquitto-Add-on. Lege dort am besten einen eigenen Benutzer für easy-rustic an.</p>
+  <form class="form" method="post" action="/einstellungen/mqtt">
+    <div class="form-row">
+      <label class="field grow">
+        <span>Broker (Name oder IP-Adresse)</span>
+        <input name="host" value="{{ s.mqtt.host }}" placeholder="z. B. 192.168.1.10" autocomplete="off" spellcheck="false">
+      </label>
+      <label class="field narrow">
+        <span>Port</span>
+        <input name="port" value="{{ s.mqtt.port }}" inputmode="numeric" autocomplete="off">
+      </label>
+    </div>
+    <div class="form-row">
+      <label class="field grow">
+        <span>Benutzer</span>
+        <input name="username" value="{{ s.mqtt.username }}" autocomplete="off" spellcheck="false">
+      </label>
+      <label class="field grow">
+        <span>Passwort</span>
+        {% if let Some(var) = password_env %}
+        <input type="password" disabled placeholder="gesetzt ✓ (über {{ var }})">
+        {% else %}
+        <input type="password" name="password" autocomplete="new-password" placeholder="{% if password_set %}gesetzt ✓ – leer lassen, um es zu behalten{% endif %}">
+        {% endif %}
+      </label>
+    </div>
+    {% if password_set && password_env.is_none() %}
+    <label class="check"><input type="checkbox" name="clear_password" value="1"><span>Gespeichertes Passwort löschen</span></label>
+    {% endif %}
+    <details class="tech">
+      <summary>Für Fortgeschrittene</summary>
+      <label class="field">
+        <span>Discovery-Präfix</span>
+        <input name="discovery_prefix" value="{{ s.mqtt.discovery_prefix }}" autocomplete="off" spellcheck="false">
+      </label>
+    </details>
+    <p class="hint">Das Passwort wird in der Datenbank unter /data gespeichert und nie angezeigt. Wer es dort nicht haben will, setzt stattdessen <code>EASY_RUSTIC_MQTT_PASSWORD_FILE</code> als Docker-Secret.</p>
+    <div class="form-actions"><button class="primary" type="submit">Speichern und verbinden</button></div>
+  </form>
+</section>
+
+<section class="card stack" id="zeitplan">
+  <h2>Zeitplan</h2>
+  <p class="muted">{{ next_run }}</p>
+  <form class="form" method="post" action="/einstellungen/zeitplan">
+    <label class="check">
+      <input type="radio" name="mode" value="daily" {% if !custom %}checked{% endif %}>
+      <span>Täglich um <input class="inline" type="time" name="time" value="{{ daily_time }}" aria-label="Uhrzeit"> Uhr</span>
+    </label>
+    <label class="check">
+      <input type="radio" name="mode" value="custom" {% if custom %}checked{% endif %}>
+      <span>Eigener Cron-Ausdruck <input class="inline mono" name="cron" value="{{ s.schedule }}" aria-label="Cron-Ausdruck" spellcheck="false"></span>
+    </label>
+    <p class="hint">Die NAS legt ihre Snapshots um 01:00 Uhr an; ein Backup danach sichert den frischen Stand.</p>
+    <div class="form-actions"><button class="primary" type="submit">Speichern</button></div>
+  </form>
+</section>
+
+<section class="card stack" id="luecken">
+  <h2>Nicht gesicherte Ordner anzeigen</h2>
+  <p class="muted">Diese Ordner erscheinen unter „Was wird gesichert?“ als Warnung, solange keine Quelle sie enthält, z. B. das Verzeichnis mit den VM-Images.</p>
+  <form class="form" method="post" action="/einstellungen/luecken">
+    <label class="field">
+      <span>Ein Pfad pro Zeile</span>
+      <textarea name="gaps" rows="3" spellcheck="false" placeholder="/sources/volume1/vm">{{ gaps }}</textarea>
+    </label>
+    <div class="form-actions"><button class="primary" type="submit">Speichern</button></div>
+  </form>
+</section>
+{% endblock %}

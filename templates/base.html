@@ -27,12 +27,8 @@
       <a href="/home-assistant" {% if layout.nav == "ha" %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></svg>Home Assistant</a>
     </div>
     <div class="sidebar-foot">
-      <div class="storage">
-        <div class="muted small">Speicherziel</div>
-        <div class="storage-name">{{ layout.target_name }}</div>
-        {% if let Some(p) = layout.storage_pct %}<progress class="bar" max="100" value="{{ p }}" aria-label="Speicher belegt">{{ p }} %</progress>{% endif %}
-        <div class="muted small">{{ layout.storage_text }}</div>
-      </div>
+      <div class="storage" hx-get="/fragmente/speicher" hx-trigger="every 60s" hx-swap="outerHTML">{% include "_storage_inner.html" %}</div>
+      <a class="nav-settings" href="/einstellungen" {% if layout.nav == "settings" %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Einstellungen</a>
       <form class="theme-switch" method="post" action="/theme" aria-label="Darstellung">
         <button type="submit" name="theme" value="system" aria-pressed="{% if layout.theme.is("system") %}true{% else %}false{% endif %}">System</button>
         <button type="submit" name="theme" value="light" aria-pressed="{% if layout.theme.is("light") %}true{% else %}false{% endif %}">Hell</button>

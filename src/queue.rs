@@ -239,12 +239,7 @@ impl Queue {
             None => None,
         }
         .ok_or_else(|| fail("Diese Quelle gibt es nicht mehr.".into()))?;
-        if tokio::fs::metadata(&source.path).await.is_err() {
-            return Err(fail(format!(
-                "Der Ordner {} wurde nicht gefunden. Prüfe, ob er in compose.yml unter volumes eingebunden ist.",
-                source.path
-            )));
-        }
+        let src = resolve_source(&source).map_err(fail)?;
         if matches!(self.repo_state(), RepoState::Missing) {
             return Err(fail(
                 "Das Speicherziel ist noch nicht eingerichtet. Richte es in der Übersicht mit „Speicherziel einrichten“ ein."
@@ -252,16 +247,6 @@ impl Queue {
             ));
         }
 
-        let src = BackupSource {
-            path: source.path.into(),
-            excludes: source
-                .excludes
-                .lines()
-                .map(str::trim)
-                .filter(|l| !l.is_empty())
-                .map(String::from)
-                .collect(),
-        };
         let (tx, mut rx) = watch::channel(None);
         let live = self.inner.live.clone();
         let forward = tokio::spawn(async move {
@@ -304,4 +289,60 @@ impl Queue {
         )
         .await
     }
+}
+
+/// Maximum age of the NAS snapshot a source backs up.
+const MAX_SNAPSHOT_AGE: std::time::Duration = std::time::Duration::from_secs(36 * 3600);
+
+/// The folder to read and the path to record. In snapshot mode that is the
+/// newest NAS snapshot, recorded under the stable source path so the
+/// previous backup is found as parent.
+fn resolve_source(source: &db::sources::Source) -> Result<BackupSource, String> {
+    let missing = |p: &str| {
+        format!(
+            "Der Ordner {p} wurde nicht gefunden. Prüfe, ob er in compose.yml unter volumes eingebunden ist."
+        )
+    };
+    let excludes = source.exclude_list();
+    if !source.snapshot_mode {
+        if std::fs::metadata(&source.path).is_err() {
+            return Err(missing(&source.path));
+        }
+        return Ok(BackupSource {
+            path: source.path.clone().into(),
+            as_path: None,
+            excludes,
+        });
+    }
+    let newest = crate::sources::newest_snapshot(std::path::Path::new(&source.path))
+        .map_err(|_| missing(&source.path))?
+        .ok_or_else(|| {
+            format!(
+                "Im Ordner {} liegt kein NAS-Snapshot. Prüfe, ob die NAS Snapshots anlegt und der richtige Ordner gewählt ist.",
+                source.path
+            )
+        })?;
+    if let Some(age) = newest.created.and_then(|c| c.elapsed().ok())
+        && age > MAX_SNAPSHOT_AGE
+    {
+        return Err(format!(
+            "Der neueste NAS-Snapshot in {} ist {} Stunden alt. Prüfe, ob die NAS noch täglich Snapshots anlegt.",
+            source.path,
+            age.as_secs() / 3600
+        ));
+    }
+    let sub = source.subpath.trim_matches('/');
+    let path = if sub.is_empty() {
+        newest.path
+    } else {
+        newest.path.join(sub)
+    };
+    if std::fs::metadata(&path).is_err() {
+        return Err(missing(&path.display().to_string()));
+    }
+    Ok(BackupSource {
+        path,
+        as_path: Some(source.stable_path().into()),
+        excludes,
+    })
 }

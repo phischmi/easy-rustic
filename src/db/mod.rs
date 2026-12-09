@@ -2,6 +2,7 @@
 
 pub mod jobs;
 pub mod sessions;
+pub mod settings;
 pub mod sources;
 pub mod stats;
 

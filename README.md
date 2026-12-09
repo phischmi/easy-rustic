@@ -11,9 +11,10 @@ every commit: restic verifies and restores what easy-rustic wrote.
 > **Note:** rustic_core is still at version 0.x and its authors don't yet recommend it for production.
 > The repository format is restic's, and restic can check it at any time (`restic check --read-data`).
 
-> **Status:** milestone 1 of 4. Working now: login, light/dark theme, a backup of one folder with live
-> progress, and an overview with real figures. Next up: sources and schedules in the UI, Home Assistant
-> (M2), restoring files and retention (M3), Postgres dumps and automatic restore tests (M4).
+> **Status:** milestone 2 of 4. Working now: login, light/dark theme, sources with a folder browser and
+> NAS-snapshot mode, a nightly schedule, history, and Home Assistant over MQTT with problem rules. Next
+> up: restoring files, retention and the storage limit (M3), Postgres dumps and automatic restore tests
+> (M4).
 
 The UI is in German.
 
@@ -34,7 +35,9 @@ The UI is in German.
 
 2. **compose.yml.** Start from [compose.yml](compose.yml): repository URL, mounts, domain.
 3. `docker compose up -d`, open the page, sign in, click **Speicherziel einrichten** once (this creates
-   the repository), then click **Jetzt sichern**.
+   the repository).
+4. Under **Was wird gesichert?** add your folders, under **Einstellungen** enter your MQTT broker and
+   the backup time, then click **Jetzt sichern** once.
 
 ## Configuration
 
@@ -49,12 +52,14 @@ never shows them.
 | `AWS_SECRET_ACCESS_KEY_FILE` / `AWS_SECRET_ACCESS_KEY` | | S3 secret key |
 | `AWS_DEFAULT_REGION` | `us-east-1` | S3 region, if the provider needs a specific one |
 | `EASY_RUSTIC_ADMIN_PASSWORD_HASH_FILE` / `…_HASH` | (required) | argon2 hash of the UI password (`hash-password`) |
-| `EASY_RUSTIC_DEFAULT_SOURCE` | | folder to back up, created as the first source on start (M1) |
+| `EASY_RUSTIC_SOURCES_ROOT` | `/sources` | the folder browser shows only folders below this |
+| `EASY_RUSTIC_MQTT_PASSWORD_FILE` / `…_PASSWORD` | | MQTT password; overrides the one entered in the UI |
+| `EASY_RUSTIC_DEFAULT_SOURCE` | | optional: created as the first source if there is none yet |
 | `EASY_RUSTIC_STORAGE_QUOTA_GB` | | storage quota; shown as percent with a forecast |
 | `EASY_RUSTIC_TARGET_NAME` | repository host | name of the storage target in the sidebar |
 | `EASY_RUSTIC_USER_NAME` | | name in the greeting |
 | `EASY_RUSTIC_HOSTNAME` | `nas` | host name recorded in snapshots (the container's own changes on every recreate) |
-| `EASY_RUSTIC_PUBLIC_URL` | | set to `http://…` only for local tests without TLS: cookies then lose `Secure` |
+| `EASY_RUSTIC_PUBLIC_URL` | | address of the UI, e.g. `https://backup.example.com`; Home Assistant links to it. With `http://…` (local tests without TLS) cookies lose `Secure` |
 | `EASY_RUSTIC_DATA_DIR` | `/data` | SQLite database and repository cache |
 | `EASY_RUSTIC_BIND` | `0.0.0.0:8080` | listen address |
 | `EASY_RUSTIC_LOG_FORMAT` | `json` | `pretty` for readable logs |
@@ -67,12 +72,54 @@ to expand.
 
 | Path | Mode | Content |
 |---|---|---|
-| `/sources/...` | read-only | what to back up, ideally the NAS's daily btrfs snapshots |
+| `/sources/...` | read-only | the NAS volumes; you pick folders and snapshot folders in the UI |
 | `/restore` | read-write | where restored files go (M3) |
 | `/data` | read-write | database, repository cache, staging for dumps |
 
 The container runs as root because it has to read files of every owner. The example drops all
 capabilities except `DAC_READ_SEARCH`, `CHOWN` and `FOWNER` and sets `no-new-privileges`.
+
+## NAS snapshots
+
+Backing up a live folder can catch files mid-change. UGOS makes daily btrfs snapshots, which don't
+change. Point a source at the folder that holds them and tick **Der Ordner enthält die täglichen
+Snapshots der NAS**: each backup then takes the newest snapshot (plus an optional subfolder such as
+`Fotos`). It is recorded under the folder's fixed path, so every backup builds on the previous one
+even though the snapshot's name changes daily. If the newest snapshot is older than 36 hours, the
+backup fails rather than silently saving an old state.
+
+Under **Einstellungen → Nicht gesicherte Ordner** you can list folders that should be backed up (for
+example the VM images). As long as no source contains them, the sources page warns about them.
+
+## Home Assistant
+
+easy-rustic announces itself through MQTT Discovery; no YAML in Home Assistant is needed.
+
+1. In Home Assistant, install the Mosquitto add-on and the MQTT integration, and create a user for
+   easy-rustic (Settings → People → Users, or the add-on's login list).
+2. In easy-rustic under **Einstellungen**, enter the broker (Home Assistant's IP address, port 1883),
+   the user and the password. The password is stored in the database under `/data` and never shown;
+   if you prefer a Docker secret, set `EASY_RUSTIC_MQTT_PASSWORD_FILE` instead.
+3. The device **easy-rustic** appears in Home Assistant with these entities:
+
+| Entity | Content |
+|---|---|
+| `sensor.rustic_status` | `ok`, `running` or `error` |
+| `binary_sensor.rustic_problem` | on when a problem rule applies; attribute `messages` says why |
+| `sensor.rustic_letztes_backup` | time of the last successful backup |
+| `sensor.rustic_speicher_belegt` | storage used in percent |
+| `sensor.rustic_fortschritt` | progress of the running backup |
+| `sensor.rustic_restore_test` | result of the last restore test (M4) |
+| `button.rustic_backup_starten` | starts a backup of all sources |
+| `binary_sensor.rustic_ransomware_verdacht` | suspiciously large backup (M3) |
+| `binary_sensor.rustic_kontingent_zu_klein` | quota too small despite the storage limit (M3) |
+
+The **Home Assistant** page lets you switch entities off and set when the problem sensor turns on (no
+backup for 36 hours, a failed backup, storage above 80 %, …). **Testmeldung senden** turns it on for a
+minute so you can check your automation; the page also has an example automation to copy.
+
+If the broker is unreachable, backups keep running; easy-rustic reconnects on its own. When the
+container stops, the entities show as unavailable.
 
 ## Behind Traefik
 

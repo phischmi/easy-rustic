@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Verlauf{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <h1>Verlauf</h1>
+    <p class="muted">Alle Backups und Aufgaben, die neuesten zuerst.</p>
+  </div>
+</header>
+<section class="card runs">
+  {% if rows.is_empty() %}
+  <p class="muted">Noch nichts gelaufen.</p>
+  {% else %}
+  <ul>
+    {% for r in rows %}
+    <li class="history-row">
+      <div class="history-main">
+        <span class="dot dot-{{ r.tone }}" aria-hidden="true"></span>
+        <span class="run-when">{{ r.when }} · {{ r.what }}</span>
+        <span class="muted run-dur">{{ r.dur }}</span>
+        <span class="run-size tone-{{ r.tone }}">{{ r.result }}</span>
+      </div>
+      {% if let Some(e) = r.error %}
+      <p class="history-error">{{ e }}</p>
+      {% if let Some(d) = r.details %}<details class="tech"><summary>Technische Details</summary><pre>{{ d }}</pre></details>{% endif %}
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
+{% endblock %}

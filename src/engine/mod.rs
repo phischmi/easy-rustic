@@ -16,12 +16,18 @@ pub use error::{EngineError, ErrorKind};
 pub use rustic::RusticEngine;
 pub use types::{BackupSummary, Progress, RepoStats, Snapshot, protected_bytes};
 
+/// Shown in Home Assistant as the device model.
+pub const RUSTIC_VERSION: &str = "rustic_core 0.14";
+
 /// Receives the latest progress of a running job.
 pub type ProgressTx = tokio::sync::watch::Sender<Option<Progress>>;
 
 #[derive(Debug, Clone)]
 pub struct BackupSource {
+    /// Folder to read.
     pub path: PathBuf,
+    /// Path recorded in the snapshot instead of `path` (NAS snapshots).
+    pub as_path: Option<PathBuf>,
     pub excludes: Vec<String>,
 }
 

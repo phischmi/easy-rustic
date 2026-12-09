@@ -1,0 +1,19 @@
+{% if let Some(e) = error %}<p class="alert">{{ e }}</p>{% endif %}
+{% if !current.is_empty() %}
+<nav class="crumbs" aria-label="Ordnerpfad">
+  {% for c in crumbs %}{% if !loop.first %}<span aria-hidden="true">/</span>{% endif %}<button type="button" class="crumb" hx-get="/quellen/ordner?pfad={{ c.path|urlencode }}" hx-target="#browser">{{ c.name }}</button>{% endfor %}
+</nav>
+<div class="browser-pick">
+  <code class="path">{{ current }}</code>
+  <button type="button" class="secondary" data-pick="{{ current }}">Diesen Ordner übernehmen</button>
+</div>
+{% if dirs.is_empty() %}
+<p class="muted small">Keine Unterordner.</p>
+{% else %}
+<ul class="dir-list">
+  {% for d in dirs %}
+  <li><button type="button" hx-get="/quellen/ordner?pfad={{ d.path|urlencode }}" hx-target="#browser"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>{{ d.name }}</button></li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% endif %}

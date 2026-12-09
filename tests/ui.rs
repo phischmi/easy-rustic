@@ -104,3 +104,137 @@ async fn cross_site_posts_are_blocked() {
     let resp = app.oneshot(req).await.unwrap();
     assert_eq!(resp.status(), StatusCode::FORBIDDEN);
 }
+
+fn get(uri: &str, cookie: &str) -> Request<Body> {
+    Request::get(uri)
+        .header(header::COOKIE, cookie)
+        .body(Body::empty())
+        .unwrap()
+}
+
+fn authed_form(uri: &str, body: &str, cookie: &str) -> Request<Body> {
+    let mut r = form(uri, body);
+    r.headers_mut()
+        .insert(header::COOKIE, cookie.parse().unwrap());
+    r
+}
+
+fn enc(s: &str) -> String {
+    s.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' => (b as char).to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn m2_pages_render() {
+    let (app, _t) = app().await;
+    let c = login(&app).await;
+    for p in [
+        "/quellen",
+        "/quellen/neu",
+        "/quellen/ordner",
+        "/einstellungen",
+        "/home-assistant",
+        "/verlauf",
+        "/fragmente/speicher",
+    ] {
+        let resp = app.clone().oneshot(get(p, &c)).await.unwrap();
+        assert_eq!(resp.status(), StatusCode::OK, "{p}");
+    }
+}
+
+#[tokio::test]
+async fn sources_stay_inside_the_mounted_root() {
+    let (app, t) = app().await;
+    let c = login(&app).await;
+    let fotos = t.path().join("Fotos");
+    std::fs::create_dir(&fotos).unwrap();
+    std::fs::create_dir(fotos.join("2026")).unwrap();
+
+    let resp = app
+        .clone()
+        .oneshot(authed_form(
+            "/quellen/neu",
+            "name=Etc&path=%2Fetc&enabled=1",
+            &c,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert!(body(resp).await.contains("außerhalb"));
+
+    let path = enc(&fotos.display().to_string());
+    let resp = app
+        .clone()
+        .oneshot(authed_form(
+            "/quellen/neu",
+            &format!("name=Fotos&path={path}&enabled=1"),
+            &c,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::SEE_OTHER);
+    let list = body(app.clone().oneshot(get("/quellen", &c)).await.unwrap()).await;
+    assert!(list.contains("Fotos") && list.contains("1 Quelle"));
+
+    let browse = body(
+        app.clone()
+            .oneshot(get(&format!("/quellen/ordner?pfad={path}"), &c))
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert!(browse.contains("2026"));
+    let escape = body(
+        app.clone()
+            .oneshot(get("/quellen/ordner?pfad=%2Fetc", &c))
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert!(!escape.contains("hosts") && escape.contains("Fotos"));
+}
+
+#[tokio::test]
+async fn mqtt_password_is_never_shown() {
+    let (app, _t) = app().await;
+    let c = login(&app).await;
+    let resp = app
+        .clone()
+        .oneshot(authed_form(
+            "/einstellungen/mqtt",
+            "host=192.168.1.10&port=1883&username=rustic&password=geheim-123",
+            &c,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::SEE_OTHER);
+    let page = body(
+        app.clone()
+            .oneshot(get("/einstellungen", &c))
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert!(page.contains("gesetzt ✓") && page.contains("192.168.1.10"));
+    assert!(!page.contains("geheim-123"));
+
+    let resp = app
+        .clone()
+        .oneshot(authed_form(
+            "/einstellungen/zeitplan",
+            "mode=custom&cron=kaputt",
+            &c,
+        ))
+        .await
+        .unwrap();
+    assert!(
+        resp.headers()[header::LOCATION]
+            .to_str()
+            .unwrap()
+            .contains("fehler")
+    );
+}

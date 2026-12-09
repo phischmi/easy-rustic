@@ -1,6 +1,6 @@
 [package]
 name = "easy-rustic"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 description = "Simple web UI for backups with rustic (restic-compatible) and Home Assistant integration"
 license = "AGPL-3.0-or-later"
@@ -16,8 +16,10 @@ axum = { version = "0.8", features = ["macros"] }
 base64 = "0.23"
 chrono = { version = "0.4", features = ["serde"] }
 chrono-tz = "0.10"
+croner = "5"
 futures-util = "0.3"
 rand = "0.10"
+rumqttc = { version = "0.25", default-features = false, features = ["use-rustls"] }
 rustic_backend = "0.8"
 rustic_core = "0.14"
 serde = { version = "1", features = ["derive"] }
@@ -32,6 +34,7 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 
 [dev-dependencies]
+rumqttd = "0.20"
 tempfile = "3"
 tower = { version = "0.5", features = ["util"] }
 

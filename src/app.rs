@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use crate::{auth::LoginGuard, config::Config, db::Db, queue::Queue};
+use crate::{auth::LoginGuard, config::Config, db::Db, ha, queue::Queue, settings::SettingsStore};
 
 #[derive(Clone)]
 pub struct AppState {
@@ -10,4 +10,6 @@ pub struct AppState {
     pub cfg: Arc<Config>,
     pub queue: Queue,
     pub login: Arc<LoginGuard>,
+    pub settings: SettingsStore,
+    pub ha: Arc<ha::Runtime>,
 }

@@ -8,6 +8,7 @@ use easy_rustic::{
     db,
     engine::RusticEngine,
     queue::Queue,
+    settings::SettingsStore,
 };
 
 /// restic is optional: when installed, tests check that it can read what
@@ -52,13 +53,18 @@ pub async fn state(dir: &Path, rustic: RusticConfig) -> AppState {
         storage_quota_bytes: Some(10_000_000_000),
         target_name: "Test".into(),
         default_source: None,
+        sources_root: dir.to_path_buf(),
+        public_url: None,
+        mqtt_password: None,
         rustic: rustic.clone(),
     };
     let queue = Queue::new(db.clone(), Arc::new(RusticEngine::new(rustic)));
     AppState {
+        settings: SettingsStore::load(db.clone(), None).await.unwrap(),
         db,
         cfg: Arc::new(cfg),
         queue,
         login: Arc::default(),
+        ha: Arc::default(),
     }
 }

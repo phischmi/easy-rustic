@@ -10,7 +10,7 @@
 </section>
 <div class="row">
   <section class="card runs">
-    <h2>Letzte Backups</h2>
+    <div class="card-head"><h2>Letzte Backups</h2><a class="card-link" href="/verlauf">Alle anzeigen</a></div>
     {% if details.runs.is_empty() %}
     <p class="muted">Noch keine Backups gelaufen.</p>
     {% else %}
@@ -31,10 +31,15 @@
       <div class="ha-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></svg></div>
       <div>
         <h2>Home Assistant</h2>
-        <span class="muted small">Noch nicht verbunden</span>
+        <span class="small tone-{{ details.ha.tone }}">{{ details.ha.text }}</span>
       </div>
     </div>
-    <p class="muted">Die Anbindung über MQTT folgt im nächsten Schritt. Dann meldet Home Assistant, wenn ein Backup ausbleibt oder fehlschlägt.</p>
+    {% if let Some(p) = details.ha.problem %}
+    <p class="alert small">Gemeldetes Problem: {{ p }}</p>
+    {% else %}
+    <p class="muted">Kein Problem gemeldet. Home Assistant meldet sich, wenn ein Backup ausbleibt oder fehlschlägt.</p>
+    {% endif %}
+    <a class="card-link" href="/home-assistant">Zur Home-Assistant-Seite</a>
   </section>
 </div>
 </div>

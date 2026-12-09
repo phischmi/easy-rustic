@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Quelle entfernen{% endblock %}
+{% block content %}
+<header class="page-head"><div><h1>„{{ source.name }}“ entfernen?</h1></div></header>
+<section class="card stack-s">
+  <p>Der Ordner wird künftig nicht mehr gesichert. Die bisherigen Backups bleiben erhalten und lassen sich weiter zurückholen, bis die Aufbewahrung sie aufräumt.</p>
+  <form method="post" action="/quellen/{{ source.id }}/entfernen" class="form-actions">
+    <button class="danger" type="submit">Ja, Quelle entfernen</button>
+    <a class="button" href="/quellen/{{ source.id }}">Abbrechen</a>
+  </form>
+</section>
+{% endblock %}

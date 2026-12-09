@@ -32,10 +32,9 @@ pub fn routes() -> Router<AppState> {
         .route("/events", get(events))
         .route("/backup", post(backup_now))
         .route("/repo/init", post(repo_init))
-        .route("/quellen", get(|s, t| soon(s, t, "sources")))
         .route("/zurueckholen", get(|s, t| soon(s, t, "restore")))
         .route("/aufbewahrung", get(|s, t| soon(s, t, "retention")))
-        .route("/home-assistant", get(|s, t| soon(s, t, "ha")))
+        .route("/fragmente/speicher", get(storage_box))
 }
 
 /// Frame around every page: navigation and storage summary.
@@ -49,7 +48,7 @@ pub struct Layout {
 }
 
 impl Layout {
-    async fn new(s: &AppState, theme: Theme, nav: &'static str) -> AppResult<Self> {
+    pub async fn new(s: &AppState, theme: Theme, nav: &'static str) -> AppResult<Self> {
         let stats = db::stats::latest(&s.db).await?;
         let quota = s.cfg.storage_quota_bytes;
         let (storage_pct, storage_text) = match (&stats, quota) {
@@ -78,7 +77,7 @@ impl Layout {
     }
 }
 
-fn percent(part: u64, whole: u64) -> u8 {
+pub fn percent(part: u64, whole: u64) -> u8 {
     if whole == 0 {
         return 0;
     }
@@ -187,10 +186,7 @@ async fn status_view(s: &AppState, live: &Live) -> AppResult<StatusView> {
             return Ok(StatusView::new(
                 "info",
                 "Noch nichts zum Sichern",
-                format!(
-                    "Lege eine Quelle an: Setze {}DEFAULT_SOURCE auf einen eingebundenen Ordner und starte den Container neu.",
-                    crate::config::env_prefix()
-                ),
+                "Lege unter „Was wird gesichert?“ fest, welche Ordner gesichert werden.",
             ));
         }
         return Ok(StatusView::new(
@@ -253,6 +249,7 @@ pub struct RunRow {
 pub struct Details {
     pub metrics: Vec<Metric>,
     pub runs: Vec<RunRow>,
+    pub ha: super::ha::HaSummary,
 }
 
 async fn details_view(s: &AppState) -> AppResult<Details> {
@@ -340,6 +337,7 @@ async fn details_view(s: &AppState) -> AppResult<Details> {
     Ok(Details {
         metrics: vec![protected, storage, points, restore_test],
         runs,
+        ha: super::ha::summary(s).await?,
     })
 }
 
@@ -483,25 +481,15 @@ struct SoonPage {
 
 async fn soon(State(s): State<AppState>, theme: Theme, nav: &'static str) -> AppResult<Response> {
     let (title, text, milestone) = match nav {
-        "sources" => (
-            "Was wird gesichert?",
-            "Hier verwaltest du bald deine Quellen: Ordner und Datenbanken, mit Ausnahmen und Zeitplan.",
-            2,
-        ),
         "restore" => (
             "Datei zurückholen",
             "Hier wählst du bald einen Zeitpunkt, suchst die Datei und holst sie mit einem Klick zurück.",
             3,
         ),
-        "retention" => (
+        _ => (
             "Aufbewahrung",
             "Hier legst du bald fest, wie lange alte Stände aufgehoben werden.",
             3,
-        ),
-        _ => (
-            "Home Assistant",
-            "Hier verbindest du bald easy-rustic mit Home Assistant und legst fest, wann es Alarm gibt.",
-            2,
         ),
     };
     let page = SoonPage {
@@ -549,4 +537,19 @@ mod tests {
         assert_eq!(percent(600, 500), 100);
         assert_eq!(percent(1, 0), 0);
     }
+}
+
+#[derive(Template)]
+#[template(path = "_storage.html")]
+struct StorageBox {
+    layout: Layout,
+}
+
+/// Sidebar storage box, refreshed every minute.
+async fn storage_box(State(s): State<AppState>, theme: Theme) -> AppResult<Response> {
+    let html = StorageBox {
+        layout: Layout::new(&s, theme, "").await?,
+    }
+    .render()?;
+    Ok(Html(html).into_response())
 }

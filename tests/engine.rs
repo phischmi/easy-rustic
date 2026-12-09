@@ -58,6 +58,7 @@ async fn exercise(repo: &str) {
     let (tx, rx) = tokio::sync::watch::channel(None);
     let src_cfg = BackupSource {
         path: src.clone(),
+        as_path: None,
         excludes: vec!["*.tmp".into()],
     };
     let summary = engine.backup(&src_cfg, &tx).await.unwrap();
@@ -78,6 +79,7 @@ async fn exercise(repo: &str) {
 
     let missing = BackupSource {
         path: tmp.path().join("gibt-es-nicht"),
+        as_path: None,
         excludes: vec![],
     };
     let err = engine.backup(&missing, &tx).await.unwrap_err();

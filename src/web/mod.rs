@@ -4,7 +4,11 @@
 //! together with the SameSite=Strict session cookie that is the CSRF guard.
 
 pub mod fmt;
+mod ha;
+mod history;
 mod pages;
+mod settings;
+mod sources;
 pub mod theme;
 
 use axum::{
@@ -26,10 +30,15 @@ pub const ASSET_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const SOURCE_URL: &str = env!("CARGO_PKG_REPOSITORY");
 
 pub fn router(state: AppState) -> Router {
-    let protected = pages::routes().layer(middleware::from_fn_with_state(
-        state.clone(),
-        auth::require_login,
-    ));
+    let protected = pages::routes()
+        .merge(sources::routes())
+        .merge(settings::routes())
+        .merge(ha::routes())
+        .merge(history::routes())
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            auth::require_login,
+        ));
     let ui = protected
         .route("/login", get(auth::login_get).post(auth::login_post))
         .route("/logout", post(auth::logout))

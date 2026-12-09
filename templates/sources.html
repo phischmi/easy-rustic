@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Was wird gesichert?{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <h1>Was wird gesichert?</h1>
+    <p class="muted">{{ summary }}</p>
+  </div>
+  <a class="button primary" href="/quellen/neu">+ Quelle hinzufügen</a>
+</header>
+
+{% for g in gaps %}
+<section class="banner banner-warn">
+  <svg class="banner-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></svg>
+  <div class="banner-body">
+    <strong>Nicht gesichert: {{ g }}</strong>
+    <span>Dieser Ordner gehört zu keiner Quelle. Fällt die NAS aus, ist er weg.</span>
+  </div>
+  <a class="button outline-warn" href="/quellen/neu?pfad={{ g|urlencode }}">Als Quelle einrichten</a>
+</section>
+{% endfor %}
+
+{% if cards.is_empty() %}
+<section class="card stack-s">
+  <h2>Noch keine Quelle</h2>
+  <p class="muted">Lege fest, welche Ordner gesichert werden. Du wählst sie aus den Ordnern, die in compose.yml eingebunden sind.</p>
+  <p><a class="button primary" href="/quellen/neu">Erste Quelle anlegen</a></p>
+</section>
+{% else %}
+<section class="source-grid">
+  {% for c in cards %}
+  <a class="card source-card" href="/quellen/{{ c.id }}" aria-label="{{ c.name }} bearbeiten">
+    <div class="source-head">
+      <span class="source-badge" aria-hidden="true">{{ c.badge }}</span>
+      <div class="source-title">
+        <h2>{{ c.name }}</h2>
+        <span class="muted small path">{{ c.path }}</span>
+      </div>
+      <span class="source-state tone-{{ c.tone }}">● {{ c.state }}</span>
+    </div>
+    {% if !c.description.is_empty() %}<p class="source-desc">{{ c.description }}</p>{% endif %}
+    <dl class="source-facts">
+      <div><dt>Größe</dt><dd>{{ c.size }}</dd></div>
+      <div><dt>Zuletzt</dt><dd>{{ c.last }}</dd></div>
+      <div><dt>Ausnahmen</dt><dd>{{ c.excludes }}</dd></div>
+    </dl>
+  </a>
+  {% endfor %}
+</section>
+{% endif %}
+{% endblock %}

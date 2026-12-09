@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.2.0 – Milestone 2: sources, schedule, Home Assistant
+
+- Sources in the UI: cards with size, last backup and exclusions; add, edit and remove with a folder
+  browser that stays below `/sources`. NAS-snapshot mode backs up the newest snapshot folder (plus an
+  optional subfolder) under a fixed path, and fails if the newest snapshot is older than 36 hours.
+- Warning on the sources page for folders listed in the settings that no source covers.
+- Schedule: daily at a set time (default 02:00) or a cron expression; a run missed while the container
+  was down is caught up within 24 hours.
+- History page with every job, its result and technical details of failures.
+- Settings page: MQTT broker, user and password (stored in the database, shown only as „gesetzt ✓“;
+  `EASY_RUSTIC_MQTT_PASSWORD_FILE` overrides it), schedule, folders for the warning.
+- Home Assistant over MQTT Discovery: device „easy-rustic“ with nine entities (status, problem, last
+  backup, storage, progress, restore test, start button, suspicious backup, quota too small), retained
+  states, availability with last will, reconnect with backoff. Entities can be switched off; problem
+  rules with thresholds; test message; example automation to copy.
+- Overview shows the real Home Assistant connection and any reported problem; the storage box in the
+  sidebar refreshes every minute.
+
 ## 0.1.0 – Milestone 1: scaffold and engine
 
 - Rust/axum app with askama templates, SQLite (sqlx migrations), htmx with live updates over SSE.

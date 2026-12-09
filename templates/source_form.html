@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}{% if source.id == 0 %}Quelle hinzufügen{% else %}{{ source.name }}{% endif %}{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <h1>{% if source.id == 0 %}Quelle hinzufügen{% else %}{{ source.name }}{% endif %}</h1>
+    <p class="muted"><a href="/quellen">Zurück zu allen Quellen</a></p>
+  </div>
+</header>
+
+{% if let Some(e) = error %}<p class="alert" role="alert">{{ e }}</p>{% endif %}
+
+<form class="card form" method="post" action="{% if source.id == 0 %}/quellen/neu{% else %}/quellen/{{ source.id }}{% endif %}">
+  <label class="field">
+    <span>Name</span>
+    <input name="name" value="{{ source.name }}" required maxlength="80" autocomplete="off">
+  </label>
+
+  <div class="field">
+    <label for="path">Ordner</label>
+    <input id="path" name="path" value="{{ source.path }}" required autocomplete="off" spellcheck="false">
+    <span class="hint">Wähle den Ordner unten aus. Zur Auswahl stehen die Ordner unter {{ root }}.</span>
+    <div id="browser" class="browser" hx-get="/quellen/ordner?pfad={{ source.path|urlencode }}" hx-trigger="load" aria-live="polite">
+      <p class="muted small">Ordner werden geladen …</p>
+    </div>
+  </div>
+
+  <fieldset class="field">
+    <legend>NAS-Snapshots</legend>
+    <label class="check">
+      <input type="checkbox" name="snapshot_mode" value="1" {% if source.snapshot_mode %}checked{% endif %}>
+      <span>Der Ordner enthält die täglichen Snapshots der NAS – immer den neuesten sichern</span>
+    </label>
+    <span class="hint">So wird ein ruhender Stand gesichert. Gesichert wird er unter dem festen Pfad des Ordners, damit jedes Backup auf dem vorigen aufbaut. Ist der neueste Snapshot älter als 36 Stunden, schlägt das Backup fehl.</span>
+    {% if let Some(n) = newest %}<span class="hint">Neuester Snapshot: <code>{{ n }}</code></span>{% endif %}
+    <label class="field">
+      <span>Unterordner im Snapshot (optional)</span>
+      <input name="subpath" value="{{ source.subpath }}" placeholder="z. B. Fotos" autocomplete="off" spellcheck="false">
+    </label>
+  </fieldset>
+
+  <label class="field">
+    <span>Beschreibung (optional)</span>
+    <input name="description" value="{{ source.description }}" maxlength="200" autocomplete="off">
+  </label>
+
+  <label class="field">
+    <span>Ausnahmen (optional, ein Muster pro Zeile)</span>
+    <textarea name="excludes" rows="4" spellcheck="false" placeholder="*.tmp&#10;**/Cache">{{ source.excludes }}</textarea>
+    <span class="hint">Passende Dateien und Ordner werden nicht gesichert. <code>*</code> steht für beliebige Zeichen, <code>**</code> für beliebig viele Ordner.</span>
+  </label>
+
+  <label class="check">
+    <input type="checkbox" name="enabled" value="1" {% if source.enabled %}checked{% endif %}>
+    <span>Aktiv – beim Zeitplan und bei „Jetzt sichern“ mitsichern</span>
+  </label>
+
+  <div class="form-actions">
+    <button class="primary" type="submit">Speichern</button>
+    {% if source.id != 0 %}<a class="button danger-link" href="/quellen/{{ source.id }}/entfernen">Quelle entfernen</a>{% endif %}
+  </div>
+</form>
+{% endblock %}

@@ -6,7 +6,10 @@ use easy_rustic::{
     config::{APP, Config, env_prefix},
     db,
     engine::RusticEngine,
+    ha,
     queue::Queue,
+    scheduler,
+    settings::SettingsStore,
     web,
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -107,14 +110,25 @@ async fn serve() -> Result<()> {
 
     let engine = Arc::new(RusticEngine::new(cfg.rustic.clone()));
     let queue = Queue::new(db.clone(), engine);
+    let settings = SettingsStore::load(db.clone(), cfg.mqtt_password.clone()).await?;
     let state = AppState {
-        db,
+        db: db.clone(),
         cfg: cfg.clone(),
         queue: queue.clone(),
         login: Arc::default(),
+        settings: settings.clone(),
+        ha: Arc::default(),
     };
     let shutdown = CancellationToken::new();
-    let worker = tokio::spawn(queue.run(shutdown.clone()));
+    let worker = tokio::spawn(queue.clone().run(shutdown.clone()));
+    tokio::spawn(scheduler::run(
+        queue,
+        settings,
+        db,
+        cfg.timezone,
+        shutdown.clone(),
+    ));
+    let mqtt = tokio::spawn(ha::mqtt::run(state.clone(), shutdown.clone()));
 
     let app = web::router(state);
     let listener = tokio::net::TcpListener::bind(cfg.bind)
@@ -132,6 +146,7 @@ async fn serve() -> Result<()> {
         .await?;
     shutdown.cancel();
     let _ = tokio::time::timeout(Duration::from_secs(10), worker).await;
+    let _ = tokio::time::timeout(Duration::from_secs(3), mqtt).await;
     info!("bye");
     // A running backup cannot be interrupted; its thread would keep the
     // runtime alive. The repository stays consistent when it simply stops.

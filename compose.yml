@@ -12,13 +12,14 @@ services:
       EASY_RUSTIC_ADMIN_PASSWORD_HASH_FILE: /run/secrets/admin_hash
       EASY_RUSTIC_STORAGE_QUOTA_GB: "500"
       EASY_RUSTIC_TARGET_NAME: Infomaniak Swiss Backup
-      EASY_RUSTIC_DEFAULT_SOURCE: /sources/volume1
+      EASY_RUSTIC_PUBLIC_URL: https://backup.example.com   # link from Home Assistant to this UI
       EASY_RUSTIC_USER_NAME: Philipp
       TZ: Europe/Zurich
     secrets: [repo_password, s3_key, s3_secret, admin_hash]
     volumes:
-      - /volume1/@snapshots:/sources/volume1:ro   # path depends on UGOS
-      - /volume2/@snapshots:/sources/volume2:ro
+      # Whole volumes, read-only. Sources and the NAS snapshot folders are picked in the UI.
+      - /volume1:/sources/volume1:ro
+      - /volume2:/sources/volume2:ro
       - /volume1/restore:/restore
       - ./data:/data
     cap_drop: [ALL]

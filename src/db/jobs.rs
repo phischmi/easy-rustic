@@ -142,3 +142,29 @@ pub async fn queued_count(db: &Db) -> Result<i64> {
             .await?,
     )
 }
+
+/// Newest finished backup of one source, optionally only successful ones.
+pub async fn last_for_source(db: &Db, source_id: i64, only_ok: bool) -> Result<Option<Job>> {
+    let status = if only_ok {
+        "('ok')"
+    } else {
+        "('ok', 'failed')"
+    };
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {COLS} FROM jobs WHERE kind = 'backup' AND source_id = ? AND status IN {status} \
+         ORDER BY id DESC LIMIT 1"
+    )))
+    .bind(source_id)
+    .fetch_optional(db)
+    .await?)
+}
+
+/// All jobs, newest first.
+pub async fn history(db: &Db, limit: i64) -> Result<Vec<Job>> {
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {COLS} FROM jobs ORDER BY id DESC LIMIT ?"
+    )))
+    .bind(limit)
+    .fetch_all(db)
+    .await?)
+}

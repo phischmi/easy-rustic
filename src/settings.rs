@@ -1,0 +1,163 @@
+//! Settings edited in the UI. Kept in memory behind a watch channel so the
+//! scheduler and the MQTT client react to changes right away.
+
+use anyhow::Result;
+use serde::{Deserialize, Serialize};
+use tokio::sync::watch;
+
+use crate::{config::Secret, db};
+
+const KEY: &str = "app";
+pub const DEFAULT_SCHEDULE: &str = "0 2 * * *";
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    pub mqtt: MqttSettings,
+    /// Cron expression for the automatic backup of all sources.
+    pub schedule: String,
+    /// Paths shown as "not backed up" unless a source covers them.
+    pub gap_paths: Vec<String>,
+    pub ha: HaSettings,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            mqtt: MqttSettings::default(),
+            schedule: DEFAULT_SCHEDULE.into(),
+            gap_paths: Vec::new(),
+            ha: HaSettings::default(),
+        }
+    }
+}
+
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MqttSettings {
+    pub host: String,
+    pub port: u16,
+    pub username: String,
+    /// Stored in the database (see README); never shown in the UI.
+    pub password: Option<String>,
+    pub discovery_prefix: String,
+}
+
+impl std::fmt::Debug for MqttSettings {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MqttSettings")
+            .field("host", &self.host)
+            .field("port", &self.port)
+            .field("username", &self.username)
+            .field("password", &self.password.as_ref().map(|_| "***"))
+            .finish()
+    }
+}
+
+impl Default for MqttSettings {
+    fn default() -> Self {
+        Self {
+            host: String::new(),
+            port: 1883,
+            username: String::new(),
+            password: None,
+            discovery_prefix: "homeassistant".into(),
+        }
+    }
+}
+
+impl MqttSettings {
+    pub fn configured(&self) -> bool {
+        !self.host.trim().is_empty()
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct HaSettings {
+    /// Object ids of entities switched off in the UI.
+    pub disabled: Vec<String>,
+    pub rules: Rules,
+}
+
+/// When `binary_sensor.<key>_problem` turns on.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Rules {
+    pub no_backup: bool,
+    pub no_backup_hours: u32,
+    pub backup_failed: bool,
+    pub storage: bool,
+    pub storage_pct: u8,
+    pub restore_test_failed: bool,
+    pub prune_overdue: bool,
+    pub prune_days: u32,
+    pub rollover_triggered: bool,
+    pub rollover_blocked: bool,
+    pub quota_too_small: bool,
+}
+
+impl Default for Rules {
+    fn default() -> Self {
+        Self {
+            no_backup: true,
+            no_backup_hours: 36,
+            backup_failed: true,
+            storage: true,
+            storage_pct: 80,
+            restore_test_failed: true,
+            prune_overdue: false,
+            prune_days: 14,
+            rollover_triggered: false,
+            rollover_blocked: true,
+            quota_too_small: true,
+        }
+    }
+}
+
+/// Shared, live settings.
+#[derive(Clone)]
+pub struct SettingsStore {
+    db: db::Db,
+    tx: watch::Sender<Settings>,
+    /// From EASY_RUSTIC_MQTT_PASSWORD(_FILE); wins over the stored one.
+    env_mqtt_password: Option<Secret>,
+}
+
+impl SettingsStore {
+    pub async fn load(db: db::Db, env_mqtt_password: Option<Secret>) -> Result<Self> {
+        let s: Settings = db::settings::load(&db, KEY).await?;
+        Ok(Self {
+            db,
+            tx: watch::Sender::new(s),
+            env_mqtt_password,
+        })
+    }
+
+    pub fn get(&self) -> Settings {
+        self.tx.borrow().clone()
+    }
+
+    pub fn subscribe(&self) -> watch::Receiver<Settings> {
+        self.tx.subscribe()
+    }
+
+    pub async fn update(&self, f: impl FnOnce(&mut Settings)) -> Result<()> {
+        let mut s = self.get();
+        f(&mut s);
+        db::settings::store(&self.db, KEY, &s).await?;
+        self.tx.send_replace(s);
+        Ok(())
+    }
+
+    pub fn mqtt_password(&self) -> Option<String> {
+        self.env_mqtt_password
+            .as_ref()
+            .map(|s| s.0.clone())
+            .or_else(|| self.tx.borrow().mqtt.password.clone())
+    }
+
+    pub fn mqtt_password_from_env(&self) -> bool {
+        self.env_mqtt_password.is_some()
+    }
+}

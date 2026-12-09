@@ -194,6 +194,7 @@ impl BackupEngine for RusticEngine {
                     .to_indexed_ids()
                     .map_err(rustic_err)?;
                 let mut opts = BackupOptions::default();
+                opts.as_path = src.as_path.clone();
                 opts.excludes.globs = src
                     .excludes
                     .iter()
