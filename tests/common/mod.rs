@@ -56,7 +56,7 @@ pub async fn state_with(
         bind: "127.0.0.1:0".parse().unwrap(),
         data_dir: dir.to_path_buf(),
         database_url: url,
-        secure_cookies: true,
+        secure_cookies: Some(true),
         admin_password_hash: Secret(easy_rustic::auth::hash_password(PASSWORD).unwrap()),
         user_name: None,
         timezone: chrono_tz::Europe::Berlin,

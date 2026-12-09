@@ -1,6 +1,7 @@
 //! Login for the single user. The password hash (argon2) comes from the
 //! environment; sessions are random cookies stored as SHA-256 in SQLite,
-//! `HttpOnly`, `SameSite=Strict` and `Secure`.
+//! `HttpOnly`, `SameSite=Strict` and `Secure` whenever the page is served
+//! over HTTPS (see [`secure`]).
 
 use std::{
     collections::VecDeque,
@@ -83,8 +84,21 @@ pub fn session_cookie(h: &HeaderMap) -> Option<String> {
     crate::web::cookie(h, &name).filter(|v| !v.is_empty())
 }
 
-fn set_cookie(resp: &mut Response, s: &AppState, value: &str, max_age: i64) {
-    let secure = if s.cfg.secure_cookies { "; Secure" } else { "" };
+/// Whether the session cookie gets `Secure`. A public URL decides; without
+/// one, the request does: behind a TLS proxy (Traefik sets
+/// `X-Forwarded-Proto: https`) yes, a direct `http://` request in the LAN no,
+/// since browsers drop `Secure` cookies there and login would loop.
+fn secure(s: &AppState, h: &HeaderMap) -> bool {
+    s.cfg.secure_cookies.unwrap_or_else(|| {
+        h.get("x-forwarded-proto")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.split(',').next())
+            .is_some_and(|v| v.trim().eq_ignore_ascii_case("https"))
+    })
+}
+
+fn set_cookie(resp: &mut Response, secure: bool, value: &str, max_age: i64) {
+    let secure = if secure { "; Secure" } else { "" };
     let c = format!(
         "{}={value}; Path=/; Max-Age={max_age}; HttpOnly; SameSite=Strict{secure}",
         cookie_name()
@@ -112,9 +126,10 @@ pub async fn require_login(State(s): State<AppState>, req: Request, next: Next) 
     if let Some(token) = session_cookie(req.headers()) {
         match db::sessions::validate(&s.db, &token).await {
             Ok(Some(refreshed)) => {
+                let secure = secure(&s, req.headers());
                 let mut resp = next.run(req).await;
                 if refreshed {
-                    set_cookie(&mut resp, &s, &token, db::sessions::IDLE_SECS);
+                    set_cookie(&mut resp, secure, &token, db::sessions::IDLE_SECS);
                 }
                 return resp;
             }
@@ -244,7 +259,12 @@ pub async fn login_post(
         .and_then(|v| v.to_str().ok());
     let token = db::sessions::create(&s.db, ua).await?;
     let mut resp = Redirect::to(&next).into_response();
-    set_cookie(&mut resp, &s, &token, db::sessions::IDLE_SECS);
+    set_cookie(
+        &mut resp,
+        secure(&s, &headers),
+        &token,
+        db::sessions::IDLE_SECS,
+    );
     Ok(resp)
 }
 
@@ -253,7 +273,7 @@ pub async fn logout(State(s): State<AppState>, headers: HeaderMap) -> AppResult<
         db::sessions::delete(&s.db, &t).await?;
     }
     let mut resp = Redirect::to("/login").into_response();
-    set_cookie(&mut resp, &s, "", 0);
+    set_cookie(&mut resp, secure(&s, &headers), "", 0);
     Ok(resp)
 }
 

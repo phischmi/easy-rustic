@@ -31,8 +31,10 @@ pub struct Config {
     pub bind: SocketAddr,
     pub data_dir: PathBuf,
     pub database_url: String,
-    /// `false` only when the public URL is plain http (local testing).
-    pub secure_cookies: bool,
+    /// `Secure` on the session cookie: `Some(true)` for an `https://` public
+    /// URL, `Some(false)` for `http://` (LAN without TLS), `None` (no public
+    /// URL) decides per request from `X-Forwarded-Proto`.
+    pub secure_cookies: Option<bool>,
     pub admin_password_hash: Secret,
     pub user_name: Option<String>,
     pub timezone: chrono_tz::Tz,
@@ -161,7 +163,7 @@ impl Config {
 
         Ok(Self {
             bind,
-            secure_cookies: !v("PUBLIC_URL").is_some_and(|u| u.starts_with("http://")),
+            secure_cookies: v("PUBLIC_URL").map(|u| !u.starts_with("http://")),
             admin_password_hash: Secret(admin_password_hash),
             user_name: v("USER_NAME"),
             timezone: match v("TIMEZONE").or_else(|| var("TZ")) {
