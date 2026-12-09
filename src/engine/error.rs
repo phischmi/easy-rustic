@@ -1,62 +1,58 @@
 //! Engine failures, classified so the UI can name the cause and the next step.
 
-use super::json::stderr_message;
+use std::time::Duration;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ErrorKind {
     RepoMissing,
     WrongPassword,
-    Locked,
     Incomplete,
     SourceMissing,
     Unreachable,
     AccessDenied,
     StorageFull,
-    NotInstalled,
+    BadConfig,
     Other,
 }
 
 #[derive(Debug, Clone, thiserror::Error)]
-#[error("restic failed (exit code {exit_code:?}): {message}")]
+#[error("{message}")]
 pub struct EngineError {
     pub kind: ErrorKind,
-    pub exit_code: Option<i32>,
-    /// restic's own message, for the expert view.
+    /// rustic's own message, for the expert view.
     pub message: String,
-    pub stderr: String,
+    pub details: String,
 }
 
 impl EngineError {
-    pub fn from_exit(exit_code: Option<i32>, stderr: &str) -> Self {
-        let message = stderr_message(stderr);
+    pub fn new(kind: ErrorKind, message: impl Into<String>) -> Self {
         Self {
-            kind: classify(exit_code, stderr),
-            exit_code,
-            message,
-            stderr: crate::util::tail(stderr, 16 * 1024),
+            kind,
+            message: message.into(),
+            details: String::new(),
         }
     }
 
-    pub fn not_installed(e: &std::io::Error) -> Self {
+    pub fn from_rustic(e: &rustic_core::RusticError) -> Self {
+        let details = e.display_log();
+        let kind = if e.is_incorrect_password() {
+            ErrorKind::WrongPassword
+        } else {
+            classify(&details)
+        };
         Self {
-            kind: ErrorKind::NotInstalled,
-            exit_code: None,
-            message: e.to_string(),
-            stderr: String::new(),
+            kind,
+            message: e.to_string().lines().next().unwrap_or_default().to_string(),
+            details: crate::util::tail(&details, 16 * 1024),
         }
     }
 
-    /// restic did not answer in time; almost always a backend that does not respond.
-    pub fn timed_out(command: &str, after: std::time::Duration) -> Self {
-        Self {
-            kind: ErrorKind::Unreachable,
-            exit_code: None,
-            message: format!(
-                "restic {command} gave no answer within {} s",
-                after.as_secs()
-            ),
-            stderr: String::new(),
-        }
+    /// No answer in time; almost always a backend that does not respond.
+    pub fn timed_out(what: &str, after: Duration) -> Self {
+        Self::new(
+            ErrorKind::Unreachable,
+            format!("{what}: no answer within {} s", after.as_secs()),
+        )
     }
 
     /// Problem and next step in plain German.
@@ -68,11 +64,7 @@ impl EngineError {
             ),
             ErrorKind::WrongPassword => (
                 "Das Passwort für das Speicherziel passt nicht.",
-                "Prüfe das Secret hinter RESTIC_PASSWORD_FILE und starte den Container neu.",
-            ),
-            ErrorKind::Locked => (
-                "Das Speicherziel ist gerade gesperrt, vermutlich durch einen anderen oder abgebrochenen Vorgang.",
-                "Warte ein paar Minuten und versuche es erneut.",
+                "Prüfe das Secret hinter RUSTIC_PASSWORD_FILE und starte den Container neu.",
             ),
             ErrorKind::Incomplete => (
                 "Einige Dateien konnten nicht gelesen werden; der Rest ist gesichert.",
@@ -84,7 +76,7 @@ impl EngineError {
             ),
             ErrorKind::Unreachable => (
                 "Das Speicherziel ist nicht erreichbar.",
-                "Prüfe die Internetverbindung der NAS und die Adresse in RESTIC_REPOSITORY.",
+                "Prüfe die Internetverbindung der NAS und die Adresse (samt Bucket) in RUSTIC_REPOSITORY.",
             ),
             ErrorKind::AccessDenied => (
                 "Das Speicherziel verweigert den Zugriff.",
@@ -94,12 +86,12 @@ impl EngineError {
                 "Das Speicherziel ist voll.",
                 "Erhöhe das Kontingent beim Anbieter oder räume alte Stände auf.",
             ),
-            ErrorKind::NotInstalled => (
-                "Das Programm restic wurde nicht gefunden.",
-                "Nutze das offizielle Image; dort ist restic enthalten.",
+            ErrorKind::BadConfig => (
+                "Die Adresse des Speicherziels ist ungültig.",
+                "Prüfe RUSTIC_REPOSITORY, z. B. s3:https://s3.example.com/bucket/pfad.",
             ),
             ErrorKind::Other => (
-                "restic hat einen Fehler gemeldet.",
+                "rustic hat einen Fehler gemeldet.",
                 "Die Details unten nennen die Ursache. Versuche es danach erneut.",
             ),
         };
@@ -107,15 +99,8 @@ impl EngineError {
     }
 }
 
-fn classify(exit_code: Option<i32>, stderr: &str) -> ErrorKind {
-    match exit_code {
-        Some(10) => return ErrorKind::RepoMissing,
-        Some(11) => return ErrorKind::Locked,
-        Some(12) => return ErrorKind::WrongPassword,
-        Some(3) => return ErrorKind::Incomplete,
-        _ => {}
-    }
-    let s = stderr.to_ascii_lowercase();
+fn classify(text: &str) -> ErrorKind {
+    let s = text.to_ascii_lowercase();
     let has = |needles: &[&str]| needles.iter().any(|n| s.contains(n));
     if has(&[
         "quotaexceeded",
@@ -129,24 +114,23 @@ fn classify(exit_code: Option<i32>, stderr: &str) -> ErrorKind {
         "access denied",
         "invalidaccesskeyid",
         "signaturedoesnotmatch",
+        "permissiondenied",
         "403 forbidden",
     ]) {
         ErrorKind::AccessDenied
-    } else if has(&["do not exist", "does not exist, skipping"]) {
-        ErrorKind::SourceMissing
     } else if has(&[
-        "no such host",
+        "nosuchbucket",
+        "dns error",
         "connection refused",
-        "i/o timeout",
+        "connect error",
+        "error sending request",
+        "timed out",
         "network is unreachable",
-        "dial tcp",
-        "tls handshake",
+        "tls",
     ]) {
         ErrorKind::Unreachable
-    } else if has(&["repository does not exist", "is there a repository"]) {
-        ErrorKind::RepoMissing
-    } else if has(&["unable to create lock", "repository is already locked"]) {
-        ErrorKind::Locked
+    } else if has(&["not supported", "could not load the backend"]) {
+        ErrorKind::BadConfig
     } else {
         ErrorKind::Other
     }
@@ -156,32 +140,21 @@ fn classify(exit_code: Option<i32>, stderr: &str) -> ErrorKind {
 mod tests {
     use super::*;
 
-    fn fixture(name: &str) -> String {
-        std::fs::read_to_string(format!(
-            "{}/tests/fixtures/restic/{name}",
-            env!("CARGO_MANIFEST_DIR")
-        ))
-        .unwrap()
-    }
-
-    #[test]
-    fn classifies_recorded_failures() {
-        let k = |code, f: &str| EngineError::from_exit(Some(code), &fixture(f)).kind;
-        assert_eq!(k(10, "cat_config_missing.stderr"), ErrorKind::RepoMissing);
-        assert_eq!(k(12, "wrong_password.stderr"), ErrorKind::WrongPassword);
-        assert_eq!(k(3, "backup_unreadable.stderr"), ErrorKind::Incomplete);
-        assert_eq!(k(1, "backup_missing_path.stderr"), ErrorKind::SourceMissing);
-    }
-
     #[test]
     fn classifies_by_text() {
-        let k = |s: &str| classify(Some(1), s);
         assert_eq!(
-            k("dial tcp: lookup s3.example: no such host"),
+            classify("error sending request: dns error: no such host"),
             ErrorKind::Unreachable
         );
-        assert_eq!(k("Access Denied (403)"), ErrorKind::AccessDenied);
-        assert_eq!(k("QuotaExceeded: bucket full"), ErrorKind::StorageFull);
-        assert_eq!(k("something else"), ErrorKind::Other);
+        assert_eq!(
+            classify("PermissionDenied (persistent) at list"),
+            ErrorKind::AccessDenied
+        );
+        assert_eq!(classify("NoSuchBucket"), ErrorKind::Unreachable);
+        assert_eq!(
+            classify("QuotaExceeded: bucket full"),
+            ErrorKind::StorageFull
+        );
+        assert_eq!(classify("something else"), ErrorKind::Other);
     }
 }

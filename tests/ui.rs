@@ -10,9 +10,9 @@ use tower::ServiceExt;
 
 async fn app() -> (axum::Router, tempfile::TempDir) {
     let tmp = tempfile::tempdir().unwrap();
-    let restic = common::restic_config("/nonexistent", "x", tmp.path());
-    let s = common::state(tmp.path(), restic).await;
-    (easy_restic::web::router(s), tmp)
+    let cfg = common::rustic_config("/nonexistent", "x", tmp.path());
+    let s = common::state(tmp.path(), cfg).await;
+    (easy_rustic::web::router(s), tmp)
 }
 
 fn form(uri: &str, body: &str) -> Request<Body> {

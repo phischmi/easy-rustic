@@ -1,17 +1,17 @@
 //! Configuration from environment variables. Secrets may also come from a
 //! file named in `<VAR>_FILE` (Docker secrets).
 
-use std::{collections::BTreeMap, env, net::SocketAddr, path::PathBuf, time::Duration};
+use std::{env, net::SocketAddr, path::PathBuf};
 
 use anyhow::{Context, Result, anyhow, bail};
 
 /// The product name. Everything else (UI title, ENV prefix, image name)
 /// derives from the crate name in Cargo.toml.
 pub const APP: &str = env!("CARGO_PKG_NAME");
-/// Short key for Home Assistant entities and MQTT topics (`sensor.restic_status`).
-pub const HA_KEY: &str = "restic";
+/// Short key for Home Assistant entities and MQTT topics (`sensor.rustic_status`).
+pub const HA_KEY: &str = "rustic";
 
-/// Prefix of this app's own variables, e.g. `EASY_RESTIC_`.
+/// Prefix of this app's own variables, e.g. `EASY_RUSTIC_`.
 pub fn env_prefix() -> String {
     format!("{}_", APP.to_ascii_uppercase().replace('-', "_"))
 }
@@ -42,19 +42,27 @@ pub struct Config {
     pub target_name: String,
     /// Folder backed up when no source exists yet (M1: the only source).
     pub default_source: Option<PathBuf>,
-    pub restic: ResticConfig,
-    pub job_timeout: Duration,
+    pub rustic: RusticConfig,
 }
 
 #[derive(Debug, Clone)]
-pub struct ResticConfig {
-    pub binary: PathBuf,
+pub struct RusticConfig {
     pub cache_dir: PathBuf,
     /// Fixed host name for snapshots; the container's own changes on recreate.
     pub host: String,
-    /// Environment for the restic process. Holds secrets.
-    pub env: BTreeMap<String, Secret>,
-    pub repository: String,
+    /// May contain credentials (`rest:https://user:pw@host/`).
+    pub repository: Secret,
+    pub password: Secret,
+    pub s3: S3Config,
+}
+
+/// Credentials and region for `s3:` repositories.
+#[derive(Debug, Clone, Default)]
+pub struct S3Config {
+    pub access_key_id: Option<Secret>,
+    pub secret_access_key: Option<Secret>,
+    pub session_token: Option<Secret>,
+    pub region: Option<String>,
 }
 
 fn var(name: &str) -> Option<String> {
@@ -89,33 +97,8 @@ where
     }
 }
 
-/// Variables passed on to restic. `*_FILE` forms are resolved here because
-/// restic only knows `RESTIC_PASSWORD_FILE`, not the AWS ones.
-const RESTIC_SECRETS: &[&str] = &[
-    "RESTIC_REPOSITORY",
-    "RESTIC_PASSWORD",
-    "AWS_ACCESS_KEY_ID",
-    "AWS_SECRET_ACCESS_KEY",
-    "AWS_SESSION_TOKEN",
-];
-
-fn restic_env() -> Result<BTreeMap<String, Secret>> {
-    let mut out = BTreeMap::new();
-    for name in RESTIC_SECRETS {
-        if let Some(v) = var_or_file(name)? {
-            out.insert(name.to_string(), Secret(v));
-        }
-    }
-    // Other restic and S3 settings (region, compression, ...) pass through.
-    for (k, v) in env::vars() {
-        let passthrough = (k.starts_with("RESTIC_") || k.starts_with("AWS_"))
-            && !k.ends_with("_FILE")
-            && !out.contains_key(&k);
-        if passthrough {
-            out.insert(k, Secret(v));
-        }
-    }
-    Ok(out)
+fn secret(name: &str) -> Result<Option<Secret>> {
+    Ok(var_or_file(name)?.map(Secret))
 }
 
 /// Host part of the repository URL without credentials, for display.
@@ -153,14 +136,10 @@ impl Config {
             bail!("{hash_var} is not an argon2 hash (expected it to start with $argon2)");
         }
 
-        let restic_env = restic_env()?;
-        let repository = restic_env
-            .get("RESTIC_REPOSITORY")
-            .map(|s| s.0.clone())
-            .ok_or_else(|| anyhow!("RESTIC_REPOSITORY is not set"))?;
-        if !restic_env.contains_key("RESTIC_PASSWORD") {
-            bail!("RESTIC_PASSWORD_FILE (or RESTIC_PASSWORD) is not set");
-        }
+        let repository = var_or_file("RUSTIC_REPOSITORY")?
+            .ok_or_else(|| anyhow!("RUSTIC_REPOSITORY is not set"))?;
+        let password = secret("RUSTIC_PASSWORD")?
+            .ok_or_else(|| anyhow!("RUSTIC_PASSWORD_FILE (or RUSTIC_PASSWORD) is not set"))?;
 
         let quota_gb: Option<f64> = v("STORAGE_QUOTA_GB")
             .map(|s| s.replace(',', ".").parse())
@@ -182,18 +161,20 @@ impl Config {
             storage_quota_bytes: quota_gb.filter(|g| *g > 0.0).map(|g| (g * 1e9) as u64),
             target_name: v("TARGET_NAME").unwrap_or_else(|| repository_host(&repository)),
             default_source: v("DEFAULT_SOURCE").map(PathBuf::from),
-            restic: ResticConfig {
-                binary: PathBuf::from(v("RESTIC_BINARY").unwrap_or_else(|| "restic".into())),
+            rustic: RusticConfig {
                 cache_dir: v("CACHE_DIR")
                     .map(PathBuf::from)
                     .unwrap_or_else(|| data_dir.join("cache")),
                 host: v("HOSTNAME").unwrap_or_else(|| "nas".into()),
-                env: restic_env,
-                repository,
+                repository: Secret(repository),
+                password,
+                s3: S3Config {
+                    access_key_id: secret("AWS_ACCESS_KEY_ID")?,
+                    secret_access_key: secret("AWS_SECRET_ACCESS_KEY")?,
+                    session_token: secret("AWS_SESSION_TOKEN")?,
+                    region: var("AWS_DEFAULT_REGION").or_else(|| var("AWS_REGION")),
+                },
             },
-            job_timeout: Duration::from_secs(
-                parse_var(&format!("{p}JOB_TIMEOUT_HOURS"), 12u64)? * 3600,
-            ),
             data_dir,
             database_url,
         })
@@ -206,7 +187,7 @@ mod tests {
 
     #[test]
     fn prefix_from_crate_name() {
-        assert_eq!(env_prefix(), "EASY_RESTIC_");
+        assert_eq!(env_prefix(), "EASY_RUSTIC_");
     }
 
     #[test]

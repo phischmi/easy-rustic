@@ -1,6 +1,6 @@
 # Local S3 server for the integration tests:
 #   docker compose -f tests/compose.yml up -d
-#   EASY_RESTIC_TEST_S3_REPOSITORY=s3:http://localhost:9000/easy-restic-test/local \
+#   EASY_RUSTIC_TEST_S3_REPOSITORY=s3:http://localhost:9000/easy-rustic-test/local \
 #   AWS_ACCESS_KEY_ID=testkey AWS_SECRET_ACCESS_KEY=testsecret123 cargo test
 services:
   s3:

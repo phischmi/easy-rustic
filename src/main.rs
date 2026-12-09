@@ -1,11 +1,11 @@
 use std::{io::Write, sync::Arc, time::Duration};
 
 use anyhow::{Context, Result};
-use easy_restic::{
+use easy_rustic::{
     app::AppState,
     config::{APP, Config, env_prefix},
     db,
-    engine::ResticCli,
+    engine::RusticEngine,
     queue::Queue,
     web,
 };
@@ -61,7 +61,7 @@ fn hash_password() -> Result<()> {
     if pw.chars().count() < 10 {
         anyhow::bail!("Das Passwort ist zu kurz: Es braucht mindestens 10 Zeichen.");
     }
-    println!("{}", easy_restic::auth::hash_password(pw)?);
+    println!("{}", easy_rustic::auth::hash_password(pw)?);
     Ok(())
 }
 
@@ -98,15 +98,15 @@ async fn serve() -> Result<()> {
     if !cfg.database_url.contains(":memory:") {
         std::fs::create_dir_all(&cfg.data_dir).ok();
     }
-    std::fs::create_dir_all(&cfg.restic.cache_dir).ok();
+    std::fs::create_dir_all(&cfg.rustic.cache_dir).ok();
     web::fmt::set_timezone(cfg.timezone);
     let db = db::connect(&cfg.database_url).await?;
     if let Some(p) = &cfg.default_source {
         db::sources::ensure_default(&db, p).await?;
     }
 
-    let engine = Arc::new(ResticCli::new(cfg.restic.clone()));
-    let queue = Queue::new(db.clone(), engine, cfg.job_timeout);
+    let engine = Arc::new(RusticEngine::new(cfg.rustic.clone()));
+    let queue = Queue::new(db.clone(), engine);
     let state = AppState {
         db,
         cfg: cfg.clone(),
@@ -133,7 +133,9 @@ async fn serve() -> Result<()> {
     shutdown.cancel();
     let _ = tokio::time::timeout(Duration::from_secs(10), worker).await;
     info!("bye");
-    Ok(())
+    // A running backup cannot be interrupted; its thread would keep the
+    // runtime alive. The repository stays consistent when it simply stops.
+    std::process::exit(0)
 }
 
 async fn shutdown_signal() {

@@ -43,7 +43,6 @@ struct Inner {
     live: watch::Sender<Live>,
     wake: Notify,
     repo: RwLock<RepoState>,
-    timeout: std::time::Duration,
 }
 
 struct Failure {
@@ -56,7 +55,7 @@ impl From<anyhow::Error> for Failure {
         match e.downcast::<EngineError>() {
             Ok(e) => Failure {
                 message: e.friendly(),
-                stderr: e.stderr,
+                stderr: e.details,
             },
             Err(e) => Failure {
                 message: format!(
@@ -69,7 +68,7 @@ impl From<anyhow::Error> for Failure {
 }
 
 impl Queue {
-    pub fn new(db: Db, engine: Arc<dyn BackupEngine>, timeout: std::time::Duration) -> Self {
+    pub fn new(db: Db, engine: Arc<dyn BackupEngine>) -> Self {
         Self {
             inner: Arc::new(Inner {
                 db,
@@ -77,7 +76,6 @@ impl Queue {
                 live: watch::Sender::new(Live::default()),
                 wake: Notify::new(),
                 repo: RwLock::new(RepoState::Unknown),
-                timeout,
             }),
         }
     }
@@ -172,16 +170,7 @@ impl Queue {
         });
 
         let result = tokio::select! {
-            r = tokio::time::timeout(self.inner.timeout, self.execute(&job)) => match r {
-                Ok(r) => r,
-                Err(_) => Err(Failure {
-                    message: format!(
-                        "Abgebrochen nach {} Stunden ohne Ergebnis. Prüfe die Verbindung zum Speicherziel und starte das Backup erneut.",
-                        self.inner.timeout.as_secs() / 3600
-                    ),
-                    stderr: String::new(),
-                }),
-            },
+            r = self.execute(&job) => r,
             _ = shutdown.cancelled() => Err(Failure {
                 message: "Abgebrochen, weil der Container gestoppt wurde. Starte das Backup erneut.".into(),
                 stderr: String::new(),
@@ -294,7 +283,7 @@ impl Queue {
             tracing::warn!(error = ?e, "updating repository figures after backup");
         }
         Ok(Outcome {
-            snapshot_id: summary.snapshot_id,
+            snapshot_id: Some(summary.snapshot_id),
             files_processed: Some(summary.total_files_processed),
             bytes_processed: Some(summary.total_bytes_processed),
             data_added: Some(summary.data_added),
@@ -305,11 +294,11 @@ impl Queue {
     async fn refresh(&self) -> Result<()> {
         let snaps = self.inner.engine.snapshots().await?;
         let stats = self.inner.engine.stats().await?;
-        let oldest = snaps.iter().map(|s| s.time.timestamp()).min();
+        let oldest = snaps.iter().map(|s| s.time).min();
         db::stats::insert(
             &self.inner.db,
-            stats.total_size,
-            crate::engine::json::protected_bytes(&snaps),
+            stats.stored_bytes,
+            crate::engine::protected_bytes(&snaps),
             snaps.len(),
             oldest,
         )

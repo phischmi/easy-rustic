@@ -20,7 +20,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  # Keep in step with the Dockerfile.
+  # Only for the tests: restic must be able to read what easy-rustic writes
+  # (emergency restore without this tool).
   RESTIC_VERSION: "0.20.0"
 
 jobs:
@@ -44,20 +45,20 @@ jobs:
           curl -sfL "https://github.com/restic/restic/releases/download/v${RESTIC_VERSION}/restic_${RESTIC_VERSION}_linux_amd64.bz2" | bunzip2 > /usr/local/bin/restic
           chmod 755 /usr/local/bin/restic
           restic version
-      # restic keeps retrying while a bucket does not exist, so create it
-      # first (with a throwaway repository); the tests use fresh paths in it.
+      # Neither rustic nor restic creates buckets on every S3 server, so
+      # create it via a throwaway restic repository; the tests use fresh paths in it.
       - name: Create test bucket
         env:
           AWS_ACCESS_KEY_ID: testkey
           AWS_SECRET_ACCESS_KEY: testsecret123
           RESTIC_PASSWORD: bucket
-        run: timeout 120 restic -r s3:http://localhost:9000/easy-restic-test/bucket init
+        run: timeout 120 restic -r s3:http://localhost:9000/easy-rustic-test/bucket init
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
-      - name: Tests (unit, local repository, S3)
+      - name: Tests (unit, local repository, S3, restic compatibility)
         run: cargo test --locked
         env:
-          EASY_RESTIC_TEST_S3_REPOSITORY: s3:http://localhost:9000/easy-restic-test/${{ github.run_id }}
+          EASY_RUSTIC_TEST_S3_REPOSITORY: s3:http://localhost:9000/easy-rustic-test/${{ github.run_id }}
           AWS_ACCESS_KEY_ID: testkey
           AWS_SECRET_ACCESS_KEY: testsecret123
 

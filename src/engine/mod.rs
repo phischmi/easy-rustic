@@ -1,11 +1,11 @@
-//! Backup engine abstraction. The first implementation calls the restic
-//! binary; rustic could follow behind the same trait, since both share the
-//! repository format. Methods for restore, forget/prune and check are added
-//! with the milestones that use them.
+//! Backup engine abstraction, implemented in-process with rustic_core.
+//! Repositories stay restic-compatible, so plain restic can always restore.
+//! Methods for restore, forget/prune and check are added with the milestones
+//! that use them.
 
 mod error;
-pub mod json;
-mod restic;
+mod rustic;
+mod types;
 
 use std::path::PathBuf;
 
@@ -13,8 +13,8 @@ use anyhow::Result;
 use async_trait::async_trait;
 
 pub use error::{EngineError, ErrorKind};
-pub use json::{BackupSummary, Progress, RepoStats, Snapshot};
-pub use restic::ResticCli;
+pub use rustic::RusticEngine;
+pub use types::{BackupSummary, Progress, RepoStats, Snapshot, protected_bytes};
 
 /// Receives the latest progress of a running job.
 pub type ProgressTx = tokio::sync::watch::Sender<Option<Progress>>;

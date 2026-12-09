@@ -126,19 +126,27 @@ async fn status_view(s: &AppState, live: &Live) -> AppResult<StatusView> {
         };
         let mut v = StatusView::new("running", title, "Wird vorbereitet …");
         if let Some(p) = &r.progress {
-            let pct = (p.percent_done * 100.0).floor().clamp(0.0, 100.0) as u8;
             let elapsed = (now - r.started_at).max(1) as u64;
-            v.progress = Some(pct);
-            v.text = format!(
-                "{pct} % · {} von {} Dateien geprüft · {} von {} · {}/s",
-                fmt::int(p.files_done),
-                fmt::int(p.total_files),
-                fmt::bytes(p.bytes_done),
-                fmt::bytes(p.total_bytes),
-                fmt::bytes(p.bytes_done / elapsed),
-            );
-            if let Some(rem) = p.seconds_remaining {
-                v.eta = format!("noch ca. {}", fmt::duration(rem.max(60)));
+            let speed = p.bytes_done / elapsed;
+            if p.total_bytes == 0 {
+                v.progress = Some(0);
+                v.text = format!(
+                    "Umfang wird ermittelt … · {} geprüft",
+                    fmt::bytes(p.bytes_done)
+                );
+            } else {
+                let pct = (p.fraction() * 100.0).floor() as u8;
+                v.progress = Some(pct);
+                v.text = format!(
+                    "{pct} % · {} von {} geprüft · {}/s",
+                    fmt::bytes(p.bytes_done),
+                    fmt::bytes(p.total_bytes),
+                    fmt::bytes(speed),
+                );
+                if speed > 0 && elapsed >= 10 {
+                    let rem = p.total_bytes.saturating_sub(p.bytes_done) / speed;
+                    v.eta = format!("noch ca. {}", fmt::duration(rem.max(60)));
+                }
             }
         } else if r.kind == jobs::KIND_BACKUP {
             v.progress = Some(0);
@@ -492,7 +500,7 @@ async fn soon(State(s): State<AppState>, theme: Theme, nav: &'static str) -> App
         ),
         _ => (
             "Home Assistant",
-            "Hier verbindest du bald easy-restic mit Home Assistant und legst fest, wann es Alarm gibt.",
+            "Hier verbindest du bald easy-rustic mit Home Assistant und legst fest, wann es Alarm gibt.",
             2,
         ),
     };

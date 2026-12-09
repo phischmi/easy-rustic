@@ -1,10 +1,10 @@
 [package]
-name = "easy-restic"
+name = "easy-rustic"
 version = "0.1.0"
 edition = "2024"
-description = "Simple web UI for restic backups with Home Assistant integration"
+description = "Simple web UI for backups with rustic (restic-compatible) and Home Assistant integration"
 license = "AGPL-3.0-or-later"
-repository = "https://github.com/phischmi/easy-restic"
+repository = "https://github.com/phischmi/easy-rustic"
 publish = false
 
 [dependencies]
@@ -18,6 +18,8 @@ chrono = { version = "0.4", features = ["serde"] }
 chrono-tz = "0.10"
 futures-util = "0.3"
 rand = "0.10"
+rustic_backend = "0.8"
+rustic_core = "0.14"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"
@@ -34,7 +36,12 @@ tempfile = "3"
 tower = { version = "0.5", features = ["util"] }
 
 [profile.release]
-opt-level = "s"
+# Backup speed (chunking, hashing, encryption) matters more than size.
+opt-level = 3
 lto = "thin"
 codegen-units = 1
 strip = true
+
+# rustic's crypto, chunking and compression are very slow unoptimized.
+[profile.dev.package."*"]
+opt-level = 2

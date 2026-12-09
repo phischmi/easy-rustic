@@ -1,15 +1,17 @@
 #![allow(dead_code)]
 
-use std::{collections::BTreeMap, path::Path, sync::Arc};
+use std::{path::Path, sync::Arc};
 
-use easy_restic::{
+use easy_rustic::{
     app::AppState,
-    config::{Config, ResticConfig, Secret},
+    config::{Config, RusticConfig, S3Config, Secret},
     db,
-    engine::ResticCli,
+    engine::RusticEngine,
     queue::Queue,
 };
 
+/// restic is optional: when installed, tests check that it can read what
+/// rustic wrote (the emergency restore path).
 pub fn restic_available() -> bool {
     std::process::Command::new("restic")
         .arg("version")
@@ -17,27 +19,25 @@ pub fn restic_available() -> bool {
         .is_ok_and(|o| o.status.success())
 }
 
-pub fn restic_config(repo: &str, password: &str, cache: &Path) -> ResticConfig {
-    let mut env = BTreeMap::new();
-    env.insert("RESTIC_REPOSITORY".into(), Secret(repo.into()));
-    env.insert("RESTIC_PASSWORD".into(), Secret(password.into()));
-    for k in ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"] {
-        if let Ok(v) = std::env::var(k) {
-            env.insert(k.into(), Secret(v));
-        }
-    }
-    ResticConfig {
-        binary: "restic".into(),
+pub fn rustic_config(repo: &str, password: &str, cache: &Path) -> RusticConfig {
+    let var = |k: &str| std::env::var(k).ok().map(Secret);
+    RusticConfig {
         cache_dir: cache.to_path_buf(),
         host: "test".into(),
-        env,
-        repository: repo.into(),
+        repository: Secret(repo.into()),
+        password: Secret(password.into()),
+        s3: S3Config {
+            access_key_id: var("AWS_ACCESS_KEY_ID"),
+            secret_access_key: var("AWS_SECRET_ACCESS_KEY"),
+            session_token: None,
+            region: None,
+        },
     }
 }
 
 pub const PASSWORD: &str = "lokal-testen-123";
 
-pub async fn state(dir: &Path, restic: ResticConfig) -> AppState {
+pub async fn state(dir: &Path, rustic: RusticConfig) -> AppState {
     let url = format!("sqlite://{}", dir.join("test.db").display());
     let db = db::connect(&url).await.unwrap();
     let cfg = Config {
@@ -45,21 +45,16 @@ pub async fn state(dir: &Path, restic: ResticConfig) -> AppState {
         data_dir: dir.to_path_buf(),
         database_url: url,
         secure_cookies: true,
-        admin_password_hash: Secret(easy_restic::auth::hash_password(PASSWORD).unwrap()),
+        admin_password_hash: Secret(easy_rustic::auth::hash_password(PASSWORD).unwrap()),
         user_name: None,
         timezone: chrono_tz::Europe::Berlin,
         log_json: false,
         storage_quota_bytes: Some(10_000_000_000),
         target_name: "Test".into(),
         default_source: None,
-        restic: restic.clone(),
-        job_timeout: std::time::Duration::from_secs(600),
+        rustic: rustic.clone(),
     };
-    let queue = Queue::new(
-        db.clone(),
-        Arc::new(ResticCli::new(restic)),
-        cfg.job_timeout,
-    );
+    let queue = Queue::new(db.clone(), Arc::new(RusticEngine::new(rustic)));
     AppState {
         db,
         cfg: Arc::new(cfg),
