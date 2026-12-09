@@ -99,8 +99,12 @@ pub async fn save(db: &Db, s: &Source) -> Result<i64> {
     Ok(s.id)
 }
 
-/// Remove a source. Its backups stay in the repository.
+/// Remove a source and its queued backups. Its backups stay in the repository.
 pub async fn delete(db: &Db, id: i64) -> Result<()> {
+    sqlx::query("DELETE FROM jobs WHERE source_id = ? AND status = 'queued'")
+        .bind(id)
+        .execute(db)
+        .await?;
     sqlx::query("DELETE FROM sources WHERE id = ?")
         .bind(id)
         .execute(db)

@@ -88,7 +88,7 @@ async fn page(
     let page = Page {
         layout: Layout::new(&st, theme, "settings").await?,
         saved: q.gespeichert,
-        error: q.fehler,
+        error: q.fehler.as_deref().and_then(error_text),
         password_set: st.settings.mqtt_password().is_some(),
         password_env: st
             .settings
@@ -108,20 +108,20 @@ fn back(saved: &str) -> Response {
     Redirect::to(&format!("/einstellungen?gespeichert={saved}")).into_response()
 }
 
-fn failed(msg: &str) -> Response {
-    let q: String = url_escape(msg);
-    Redirect::to(&format!("/einstellungen?fehler={q}")).into_response()
+fn failed(code: &str) -> Response {
+    Redirect::to(&format!("/einstellungen?fehler={code}")).into_response()
 }
 
-fn url_escape(s: &str) -> String {
-    s.bytes()
-        .map(|b| match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
-                (b as char).to_string()
-            }
-            _ => format!("%{b:02X}"),
-        })
-        .collect()
+fn error_text(code: &str) -> Option<String> {
+    let t = match code {
+        "port" => "Der Port muss eine Zahl zwischen 1 und 65535 sein, meist 1883.",
+        "host" => "Gib beim Broker nur den Namen oder die IP-Adresse an, z. B. 192.168.1.10.",
+        "cron" => {
+            "Der Cron-Ausdruck ist ungültig. Beispiel: „0 2 * * *“ für jede Nacht um 02:00 Uhr."
+        }
+        _ => return None,
+    };
+    Some(t.into())
 }
 
 #[derive(Deserialize)]
@@ -146,9 +146,7 @@ async fn save_mqtt(State(st): State<AppState>, Form(f): Form<MqttForm>) -> AppRe
         match f.port.trim().parse::<u16>() {
             Ok(p) if p > 0 => p,
             _ => {
-                return Ok(failed(
-                    "Der Port muss eine Zahl zwischen 1 und 65535 sein, meist 1883.",
-                ));
+                return Ok(failed("port"));
             }
         }
     };
@@ -159,9 +157,7 @@ async fn save_mqtt(State(st): State<AppState>, Form(f): Form<MqttForm>) -> AppRe
         .trim_end_matches('/')
         .to_string();
     if host.contains(['/', ' ']) {
-        return Ok(failed(
-            "Gib beim Broker nur den Namen oder die IP-Adresse an, z. B. 192.168.1.10.",
-        ));
+        return Ok(failed("host"));
     }
     st.settings
         .update(|s| {
@@ -210,9 +206,7 @@ async fn save_schedule(
             }
         };
     if scheduler::parse(&expr).is_none() {
-        return Ok(failed(
-            "Der Cron-Ausdruck ist ungültig. Beispiel: „0 2 * * *“ für jede Nacht um 02:00 Uhr.",
-        ));
+        return Ok(failed("cron"));
     }
     st.settings.update(|s| s.schedule = expr).await?;
     Ok(back("zeitplan"))
@@ -245,6 +239,5 @@ mod tests {
         assert_eq!(daily_time("0 2 * * *").as_deref(), Some("02:00"));
         assert_eq!(daily_time("5 23 * * *").as_deref(), Some("23:05"));
         assert_eq!(daily_time("0 2 * * 0"), None);
-        assert_eq!(url_escape("a b/ä"), "a%20b%2F%C3%A4");
     }
 }

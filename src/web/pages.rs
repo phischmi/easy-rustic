@@ -196,7 +196,7 @@ async fn status_view(s: &AppState, live: &Live) -> AppResult<StatusView> {
         ));
     };
 
-    if last.status == "failed" {
+    if let Some(last) = jobs::failing(&s.db).await?.into_iter().next() {
         let ok = jobs::last_ok(&s.db, jobs::KIND_BACKUP).await?;
         let since = match ok.and_then(|j| j.finished_at) {
             Some(t) => format!(" Letztes erfolgreiches Backup: {}.", fmt::ago(t, now)),
@@ -204,7 +204,7 @@ async fn status_view(s: &AppState, live: &Live) -> AppResult<StatusView> {
         };
         let mut v = StatusView::new(
             "error",
-            "Letztes Backup fehlgeschlagen",
+            format!("Backup von „{}“ fehlgeschlagen", last.label),
             format!("{}{since}", last.error.clone().unwrap_or_default()),
         );
         v.details = last.stderr.clone().filter(|s| !s.is_empty());

@@ -1,10 +1,7 @@
 //! Paths of sources: the folder browser (limited to the mounted sources) and
 //! picking the newest NAS snapshot.
 
-use std::{
-    path::{Path, PathBuf},
-    time::SystemTime,
-};
+use std::path::{Path, PathBuf};
 
 /// A directory below `root`, or None if the path leaves it.
 pub fn inside(root: &Path, path: &str) -> Option<PathBuf> {
@@ -28,29 +25,45 @@ pub fn subdirs(dir: &Path) -> std::io::Result<Vec<String>> {
     Ok(out)
 }
 
-pub struct NasSnapshot {
-    pub path: PathBuf,
-    pub created: Option<SystemTime>,
-}
-
-/// The newest snapshot folder in `parent`: by creation time where the file
-/// system reports it (btrfs does), else by name (snapshot names usually
-/// contain the date).
-pub fn newest_snapshot(parent: &Path) -> std::io::Result<Option<NasSnapshot>> {
-    let mut snaps: Vec<NasSnapshot> = std::fs::read_dir(parent)?
+/// The newest snapshot folder in `parent`, by name in natural order
+/// (`2026-12-09_0100`, `snap-10` after `snap-9`). File times don't help:
+/// a btrfs snapshot's root folder keeps the times of the original.
+pub fn newest_snapshot(parent: &Path) -> std::io::Result<Option<PathBuf>> {
+    Ok(std::fs::read_dir(parent)?
         .flatten()
         .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
-        .map(|e| NasSnapshot {
-            created: e.metadata().ok().and_then(|m| m.created().ok()),
-            path: e.path(),
-        })
-        .collect();
-    if snaps.iter().all(|s| s.created.is_some()) {
-        snaps.sort_by_key(|s| s.created);
-    } else {
-        snaps.sort_by(|a, b| a.path.cmp(&b.path));
+        .map(|e| e.path())
+        .max_by(|a, b| natural(&a.to_string_lossy(), &b.to_string_lossy())))
+}
+
+/// Compare with digit runs as numbers.
+fn natural(a: &str, b: &str) -> std::cmp::Ordering {
+    fn chunks(s: &str) -> Vec<(bool, &str)> {
+        let mut out = Vec::new();
+        let mut start = 0;
+        let bytes = s.as_bytes();
+        for i in 1..=bytes.len() {
+            if i == bytes.len() || bytes[i].is_ascii_digit() != bytes[start].is_ascii_digit() {
+                out.push((bytes[start].is_ascii_digit(), &s[start..i]));
+                start = i;
+            }
+        }
+        out
     }
-    Ok(snaps.pop())
+    let (ca, cb) = (chunks(a), chunks(b));
+    for (x, y) in ca.iter().zip(&cb) {
+        let o = match (x, y) {
+            ((true, x), (true, y)) => {
+                let (x, y) = (x.trim_start_matches('0'), y.trim_start_matches('0'));
+                x.len().cmp(&y.len()).then(x.cmp(y))
+            }
+            ((_, x), (_, y)) => x.cmp(y),
+        };
+        if o.is_ne() {
+            return o;
+        }
+    }
+    ca.len().cmp(&cb.len())
 }
 
 #[cfg(test)]
@@ -73,11 +86,22 @@ mod tests {
     #[test]
     fn newest_snapshot_wins() {
         let tmp = tempfile::tempdir().unwrap();
-        for d in ["2026-12-07", "2026-12-08", "2026-12-09"] {
+        for d in ["2026-12-09", "2026-12-08", "2026-12-10"] {
             std::fs::create_dir(tmp.path().join(d)).unwrap();
-            std::thread::sleep(std::time::Duration::from_millis(20));
         }
-        let n = newest_snapshot(tmp.path()).unwrap().unwrap();
-        assert!(n.path.ends_with("2026-12-09"));
+        assert!(
+            newest_snapshot(tmp.path())
+                .unwrap()
+                .unwrap()
+                .ends_with("2026-12-10")
+        );
+    }
+
+    #[test]
+    fn natural_order() {
+        use std::cmp::Ordering::*;
+        assert_eq!(natural("snap-10", "snap-9"), Greater);
+        assert_eq!(natural("2026-12-09_0100", "2026-12-09_0200"), Less);
+        assert_eq!(natural("a", "a1"), Less);
     }
 }

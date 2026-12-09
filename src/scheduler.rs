@@ -64,7 +64,12 @@ pub async fn run(
             catch_up(&cron, &queue, &db, now).await;
         }
         let Ok(next) = cron.find_next_occurrence(&now, false) else {
-            return;
+            tracing::warn!(schedule = %expr, "schedule never fires, no automatic backups");
+            tokio::select! {
+                r = rx.changed() => if r.is_err() { return },
+                _ = shutdown.cancelled() => return,
+            }
+            continue;
         };
         let wait = (next - now).to_std().unwrap_or_default();
         tracing::info!(next = %next, "next scheduled backup");

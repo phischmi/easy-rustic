@@ -4,7 +4,7 @@
 
 - Sources in the UI: cards with size, last backup and exclusions; add, edit and remove with a folder
   browser that stays below `/sources`. NAS-snapshot mode backs up the newest snapshot folder (plus an
-  optional subfolder) under a fixed path, and fails if the newest snapshot is older than 36 hours.
+  optional subfolder) under a fixed path, and fails if no new snapshot appeared for 36 hours.
 - Warning on the sources page for folders listed in the settings that no source covers.
 - Schedule: daily at a set time (default 02:00) or a cron expression; a run missed while the container
   was down is caught up within 24 hours.

@@ -248,16 +248,23 @@ async fn toggle(State(st): State<AppState>, Form(f): Form<ToggleForm>) -> AppRes
 #[derive(Deserialize)]
 struct RulesForm {
     no_backup: Option<String>,
-    no_backup_hours: Option<u32>,
+    #[serde(default)]
+    no_backup_hours: String,
     backup_failed: Option<String>,
     storage: Option<String>,
-    storage_pct: Option<u8>,
+    #[serde(default)]
+    storage_pct: String,
     restore_test_failed: Option<String>,
     prune_overdue: Option<String>,
-    prune_days: Option<u32>,
+    #[serde(default)]
+    prune_days: String,
     rollover_triggered: Option<String>,
     rollover_blocked: Option<String>,
     quota_too_small: Option<String>,
+}
+
+fn num(v: &str, old: u32) -> u32 {
+    v.trim().parse().unwrap_or(old)
 }
 
 async fn save_rules(State(st): State<AppState>, Form(f): Form<RulesForm>) -> AppResult<Response> {
@@ -265,16 +272,13 @@ async fn save_rules(State(st): State<AppState>, Form(f): Form<RulesForm>) -> App
         .update(|s| {
             let r = &mut s.ha.rules;
             r.no_backup = f.no_backup.is_some();
-            r.no_backup_hours = f
-                .no_backup_hours
-                .unwrap_or(r.no_backup_hours)
-                .clamp(1, 24 * 60);
+            r.no_backup_hours = num(&f.no_backup_hours, r.no_backup_hours).clamp(1, 24 * 60);
             r.backup_failed = f.backup_failed.is_some();
             r.storage = f.storage.is_some();
-            r.storage_pct = f.storage_pct.unwrap_or(r.storage_pct).clamp(1, 100);
+            r.storage_pct = num(&f.storage_pct, u32::from(r.storage_pct)).clamp(1, 100) as u8;
             r.restore_test_failed = f.restore_test_failed.is_some();
             r.prune_overdue = f.prune_overdue.is_some();
-            r.prune_days = f.prune_days.unwrap_or(r.prune_days).clamp(1, 365);
+            r.prune_days = num(&f.prune_days, r.prune_days).clamp(1, 365);
             r.rollover_triggered = f.rollover_triggered.is_some();
             r.rollover_blocked = f.rollover_blocked.is_some();
             r.quota_too_small = f.quota_too_small.is_some();

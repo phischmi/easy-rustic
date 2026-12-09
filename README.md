@@ -85,8 +85,9 @@ Backing up a live folder can catch files mid-change. UGOS makes daily btrfs snap
 change. Point a source at the folder that holds them and tick **Der Ordner enthält die täglichen
 Snapshots der NAS**: each backup then takes the newest snapshot (plus an optional subfolder such as
 `Fotos`). It is recorded under the folder's fixed path, so every backup builds on the previous one
-even though the snapshot's name changes daily. If the newest snapshot is older than 36 hours, the
-backup fails rather than silently saving an old state.
+even though the snapshot's name changes daily. "Newest" means the highest name in natural order
+(dates and counters sort correctly); the form shows which one that is. If no new snapshot appears
+for 36 hours, the backup fails rather than silently saving an old state.
 
 Under **Einstellungen → Nicht gesicherte Ordner** you can list folders that should be backed up (for
 example the VM images). As long as no source contains them, the sources page warns about them.

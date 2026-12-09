@@ -240,6 +240,14 @@ impl Queue {
         }
         .ok_or_else(|| fail("Diese Quelle gibt es nicht mehr.".into()))?;
         let src = resolve_source(&source).map_err(fail)?;
+        if source.snapshot_mode {
+            check_snapshot_fresh(&self.inner.db, source.id, &src.path)
+                .await
+                .map_err(|e| match e {
+                    SnapshotCheck::Stale(msg) => fail(msg),
+                    SnapshotCheck::Db(e) => Failure::from(e),
+                })?;
+        }
         if matches!(self.repo_state(), RepoState::Missing) {
             return Err(fail(
                 "Das Speicherziel ist noch nicht eingerichtet. Richte es in der Übersicht mit „Speicherziel einrichten“ ein."
@@ -291,8 +299,51 @@ impl Queue {
     }
 }
 
-/// Maximum age of the NAS snapshot a source backs up.
-const MAX_SNAPSHOT_AGE: std::time::Duration = std::time::Duration::from_secs(36 * 3600);
+/// How long the newest NAS snapshot may stay the same before backups fail.
+const MAX_SNAPSHOT_AGE: i64 = 36 * 3600;
+
+enum SnapshotCheck {
+    Stale(String),
+    Db(anyhow::Error),
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Default)]
+struct SnapshotSeen {
+    path: String,
+    since: i64,
+}
+
+/// The NAS should make a new snapshot every day. Remember since when the
+/// newest one is the newest; fail once that is longer than 36 hours.
+async fn check_snapshot_fresh(
+    db: &Db,
+    source_id: i64,
+    path: &std::path::Path,
+) -> Result<(), SnapshotCheck> {
+    let key = format!("snapshot_seen_{source_id}");
+    let seen: SnapshotSeen = db::settings::load(db, &key)
+        .await
+        .map_err(SnapshotCheck::Db)?;
+    let now = db::now();
+    let current = path.display().to_string();
+    if seen.path != current {
+        let new = SnapshotSeen {
+            path: current,
+            since: now,
+        };
+        return db::settings::store(db, &key, &new)
+            .await
+            .map_err(SnapshotCheck::Db);
+    }
+    let age = now - seen.since;
+    if age > MAX_SNAPSHOT_AGE {
+        return Err(SnapshotCheck::Stale(format!(
+            "Seit {} Stunden ist kein neuer NAS-Snapshot dazugekommen (neuester: {current}). Prüfe, ob die NAS noch täglich Snapshots anlegt.",
+            age / 3600
+        )));
+    }
+    Ok(())
+}
 
 /// The folder to read and the path to record. In snapshot mode that is the
 /// newest NAS snapshot, recorded under the stable source path so the
@@ -322,20 +373,11 @@ fn resolve_source(source: &db::sources::Source) -> Result<BackupSource, String> 
                 source.path
             )
         })?;
-    if let Some(age) = newest.created.and_then(|c| c.elapsed().ok())
-        && age > MAX_SNAPSHOT_AGE
-    {
-        return Err(format!(
-            "Der neueste NAS-Snapshot in {} ist {} Stunden alt. Prüfe, ob die NAS noch täglich Snapshots anlegt.",
-            source.path,
-            age.as_secs() / 3600
-        ));
-    }
     let sub = source.subpath.trim_matches('/');
     let path = if sub.is_empty() {
-        newest.path
+        newest
     } else {
-        newest.path.join(sub)
+        newest.join(sub)
     };
     if std::fs::metadata(&path).is_err() {
         return Err(missing(&path.display().to_string()));

@@ -31,7 +31,7 @@
       <input type="checkbox" name="snapshot_mode" value="1" {% if source.snapshot_mode %}checked{% endif %}>
       <span>Der Ordner enthält die täglichen Snapshots der NAS – immer den neuesten sichern</span>
     </label>
-    <span class="hint">So wird ein ruhender Stand gesichert. Gesichert wird er unter dem festen Pfad des Ordners, damit jedes Backup auf dem vorigen aufbaut. Ist der neueste Snapshot älter als 36 Stunden, schlägt das Backup fehl.</span>
+    <span class="hint">So wird ein ruhender Stand gesichert. Gesichert wird er unter dem festen Pfad des Ordners, damit jedes Backup auf dem vorigen aufbaut. Der neueste Snapshot ist der mit dem höchsten Namen, z. B. dem spätesten Datum. Kommt 36 Stunden lang kein neuer dazu, schlägt das Backup fehl.</span>
     {% if let Some(n) = newest %}<span class="hint">Neuester Snapshot: <code>{{ n }}</code></span>{% endif %}
     <label class="field">
       <span>Unterordner im Snapshot (optional)</span>

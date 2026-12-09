@@ -179,7 +179,7 @@ async fn render_form(
         newest_snapshot(FsPath::new(&source.path))
             .ok()
             .flatten()
-            .map(|n| n.path.display().to_string())
+            .map(|p| p.display().to_string())
     } else {
         None
     };

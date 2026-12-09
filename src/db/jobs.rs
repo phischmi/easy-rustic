@@ -168,3 +168,30 @@ pub async fn history(db: &Db, limit: i64) -> Result<Vec<Job>> {
     .fetch_all(db)
     .await?)
 }
+
+/// Enabled sources whose latest finished backup failed: that job each,
+/// newest first. A later success of another source does not hide them.
+pub async fn failing(db: &Db) -> Result<Vec<Job>> {
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {COLS} FROM jobs WHERE status = 'failed' AND id IN ( \
+           SELECT (SELECT max(j.id) FROM jobs j WHERE j.source_id = s.id AND j.kind = 'backup' \
+                   AND j.status IN ('ok', 'failed')) \
+           FROM sources s WHERE s.enabled = 1) \
+         ORDER BY id DESC"
+    )))
+    .fetch_all(db)
+    .await?)
+}
+
+/// Oldest "last successful backup" over all enabled sources; a source that
+/// never succeeded counts from when it was added.
+pub async fn stale_since(db: &Db) -> Result<Option<i64>> {
+    Ok(sqlx::query_scalar(
+        "SELECT min(coalesce( \
+           (SELECT max(j.finished_at) FROM jobs j WHERE j.source_id = s.id \
+            AND j.kind = 'backup' AND j.status = 'ok'), s.created_at)) \
+         FROM sources s WHERE s.enabled = 1",
+    )
+    .fetch_one(db)
+    .await?)
+}

@@ -238,3 +238,19 @@ async fn mqtt_password_is_never_shown() {
             .contains("fehler")
     );
 }
+
+#[tokio::test]
+async fn rules_accept_empty_numbers() {
+    let (app, _t) = app().await;
+    let c = login(&app).await;
+    let resp = app
+        .clone()
+        .oneshot(authed_form(
+            "/home-assistant/regeln",
+            "no_backup=1&no_backup_hours=&storage=1&storage_pct=300",
+            &c,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::SEE_OTHER);
+}

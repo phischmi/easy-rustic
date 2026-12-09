@@ -75,8 +75,9 @@ pub struct Facts {
     pub last_backup_failed: bool,
     pub repo_error: bool,
     pub last_ok_at: Option<i64>,
-    /// Since when backups are expected (oldest enabled source).
-    pub expected_since: Option<i64>,
+    /// Oldest last success over the enabled sources (or when a source that
+    /// never succeeded was added).
+    pub stale_since: Option<i64>,
     pub stored_bytes: Option<u64>,
     pub quota_bytes: Option<u64>,
     pub test: bool,
@@ -86,13 +87,10 @@ impl Facts {
     pub async fn collect(s: &AppState) -> Result<Self> {
         let now = db::now();
         let live = s.queue.live();
-        let last = jobs::recent(&s.db, jobs::KIND_BACKUP, 1).await?.pop();
+        let failing = jobs::failing(&s.db).await?;
         let last_ok = jobs::last_ok(&s.db, jobs::KIND_BACKUP).await?;
         let stats = db::stats::latest(&s.db).await?;
-        let expected_since: Option<i64> =
-            sqlx::query_scalar("SELECT min(created_at) FROM sources WHERE enabled = 1")
-                .fetch_one(&s.db)
-                .await?;
+        let stale_since = jobs::stale_since(&s.db).await?;
         let progress_pct = live.running.as_ref().and_then(|r| {
             r.progress
                 .as_ref()
@@ -102,10 +100,10 @@ impl Facts {
             now,
             running: live.running.is_some(),
             progress_pct,
-            last_backup_failed: last.is_some_and(|j| j.status == "failed"),
+            last_backup_failed: !failing.is_empty(),
             repo_error: matches!(s.queue.repo_state(), RepoState::Error(_)),
             last_ok_at: last_ok.and_then(|j| j.finished_at),
-            expected_since,
+            stale_since,
             stored_bytes: stats.map(|st| st.stored_bytes as u64),
             quota_bytes: s.cfg.storage_quota_bytes,
             test: s.ha.test_active(now),
@@ -146,8 +144,7 @@ pub fn problems(f: &Facts, r: &Rules) -> Vec<Reason> {
         add("test", "Testmeldung aus easy-rustic".into());
     }
     if r.no_backup {
-        let since = f.last_ok_at.or(f.expected_since);
-        if let Some(t) = since
+        if let Some(t) = f.stale_since
             && f.now - t > i64::from(r.no_backup_hours) * 3600
         {
             add(
@@ -187,7 +184,7 @@ mod tests {
         Facts {
             now: 100 * H,
             last_ok_at: Some(99 * H),
-            expected_since: Some(0),
+            stale_since: Some(99 * H),
             stored_bytes: Some(50),
             quota_bytes: Some(100),
             ..Default::default()
@@ -207,7 +204,7 @@ mod tests {
     #[test]
     fn rules_fire_and_can_be_switched_off() {
         let mut f = facts();
-        f.last_ok_at = Some(50 * H);
+        f.stale_since = Some(50 * H);
         f.last_backup_failed = true;
         f.stored_bytes = Some(85);
         f.test = true;
@@ -233,12 +230,12 @@ mod tests {
     }
 
     #[test]
-    fn never_backed_up_counts_from_first_source() {
+    fn oldest_source_counts() {
         let mut f = facts();
         f.last_ok_at = None;
-        f.expected_since = Some(90 * H);
+        f.stale_since = Some(90 * H);
         assert!(codes(&f, &Rules::default()).is_empty());
-        f.expected_since = Some(10 * H);
+        f.stale_since = Some(10 * H);
         assert_eq!(codes(&f, &Rules::default()), ["no_backup"]);
     }
 }

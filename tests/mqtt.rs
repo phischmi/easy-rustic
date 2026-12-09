@@ -188,3 +188,49 @@ async fn discovery_problem_and_button() {
         .unwrap();
     wait_for(&mut rx, &mut seen, "rustic/availability", Some("offline")).await;
 }
+
+/// One source fails, a later one succeeds: still a problem.
+#[tokio::test]
+async fn failure_of_one_source_is_not_hidden() {
+    let dir = tempfile::tempdir().unwrap();
+    let rustic = common::rustic_config("/nonexistent", "pw", dir.path());
+    let s = common::state(dir.path(), rustic).await;
+    let mut ids = vec![];
+    for name in ["A", "B"] {
+        ids.push(
+            db::sources::save(
+                &s.db,
+                &Source {
+                    name: name.into(),
+                    path: "/x".into(),
+                    enabled: true,
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap(),
+        );
+    }
+    for (id, ok) in [(ids[0], false), (ids[1], true)] {
+        jobs::enqueue(&s.db, jobs::KIND_BACKUP, Some(id), "x")
+            .await
+            .unwrap();
+        let j = jobs::start_next(&s.db).await.unwrap().unwrap();
+        if ok {
+            let o = jobs::Outcome {
+                snapshot_id: None,
+                files_processed: None,
+                bytes_processed: None,
+                data_added: None,
+            };
+            jobs::finish_ok(&s.db, j.id, &o).await.unwrap();
+        } else {
+            jobs::finish_failed(&s.db, j.id, "kaputt", "")
+                .await
+                .unwrap();
+        }
+    }
+    let f = ha::Facts::collect(&s).await.unwrap();
+    assert!(f.last_backup_failed);
+    assert_eq!(f.status(), "error");
+}
