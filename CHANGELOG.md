@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.6
+
+- The image contains the time zone database: snapshot times follow `TZ` instead of UTC, and the log no
+  longer fills with time zone warnings.
+- Theme, language and sign-out moved into a bar with icons at the top of the page; one button cycles
+  through system, light and dark.
+- Retention presets and the preview say how far back they reach („reicht 1 Jahr zurück“) instead of a
+  month that read like an end date.
+
 ## 0.3.5
 
 - The storage target is set up in the UI (Einstellungen → Speicherziel): S3 address, bucket, folder,

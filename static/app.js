@@ -1,16 +1,28 @@
-// Theme switch without reload: store the choice in a cookie (read by the
-// server on the next page load) and apply it right away.
+// Theme toggle without reload: system -> the opposite of what the device
+// shows -> the other one -> system. The choice is a cookie, read by the
+// server on the next page load.
 document.addEventListener("click", function (ev) {
-  var btn = ev.target.closest(".theme-switch button");
+  var btn = ev.target.closest("#theme-toggle");
   if (!btn) return;
   ev.preventDefault();
-  var t = btn.value;
+  var sys = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  var other = sys === "dark" ? "light" : "dark";
+  var m = btn.dataset.mode;
+  var t = m === "system" ? other : m === other ? sys : "system";
   var secure = location.protocol === "https:" ? "; Secure" : "";
   document.cookie = "theme=" + t + "; Path=/; Max-Age=31536000; SameSite=Strict" + secure;
   if (t === "system") document.documentElement.removeAttribute("data-theme");
   else document.documentElement.setAttribute("data-theme", t);
-  document.querySelectorAll(".theme-switch button").forEach(function (b) {
-    b.setAttribute("aria-pressed", b === btn ? "true" : "false");
+  btn.dataset.mode = t;
+  var label = btn.dataset.label + ": " + btn.dataset["label" + t.charAt(0).toUpperCase() + t.slice(1)];
+  btn.title = label;
+  btn.setAttribute("aria-label", label);
+});
+
+// Language menu: close it on a click elsewhere.
+document.addEventListener("click", function (ev) {
+  document.querySelectorAll(".lang-menu[open]").forEach(function (m) {
+    if (!m.contains(ev.target)) m.removeAttribute("open");
   });
 });
 

@@ -42,13 +42,15 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
 # ---------------------------------------------------------------------------
 
 FROM --platform=$BUILDPLATFORM alpine:${ALPINE_VERSION} AS certs
-RUN apk add --no-cache ca-certificates
+RUN apk add --no-cache ca-certificates tzdata
 
 FROM alpine:${ALPINE_VERSION}
 LABEL org.opencontainers.image.description="Simple web UI for backups with rustic (restic-compatible) and Home Assistant integration" \
       org.opencontainers.image.licenses="AGPL-3.0-or-later"
 
 COPY --from=certs /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+# rustic reads TZ from the system time zone database for snapshot times.
+COPY --from=certs /usr/share/zoneinfo /usr/share/zoneinfo
 COPY --from=builder /app /app
 
 # Runs as root: it must read files of any owner. Drop capabilities in

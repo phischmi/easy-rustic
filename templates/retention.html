@@ -51,7 +51,7 @@
         <h2>{{ t.ret_preview }}</h2>
         <div class="stack-xs">
           <span class="big-number">{{ points }}</span>
-          <span class="muted small">{{ (t.ret_points)(oldest) }}</span>
+          <span class="muted small">{{ (t.ret_points)(span) }}</span>
         </div>
         {% if remove_now > 0 %}<p class="small">{{ (t.ret_remove_now)(remove_now.clone()) }}</p>{% endif %}
         {% if let Some((used, of, pct)) = stored %}

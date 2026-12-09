@@ -352,17 +352,16 @@ pub static TR: Tr = Tr {
         "Saturday",
         "Sunday",
     ],
-    month_year: |m, y| format!("{} {y}", TR.months[m]),
     sched_weekly: |d, time| format!("Every {} at {time}", TR.weekdays_full[d]),
     ret_estimate: |n, until, rec| {
         format!(
-            "{n} snapshots, back to {until}{}",
+            "{n} snapshots, going back {until}{}",
             if rec { " · recommended" } else { "" }
         )
     },
     ret_amount,
     ret_of: |q| format!("of {q}"),
-    ret_points: |d| format!("restore points with a daily backup, back to {d}"),
+    ret_points: |d| format!("restore points with a daily backup, going back {d}"),
     ret_remove_now: |n| {
         if n == 1 {
             "The next cleanup removes 1 existing snapshot.".into()

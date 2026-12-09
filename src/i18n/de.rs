@@ -361,17 +361,16 @@ pub static TR: Tr = Tr {
         "Samstag",
         "Sonntag",
     ],
-    month_year: |m, y| format!("{} {y}", TR.months[m]),
     sched_weekly: |d, time| format!("Jeden {} um {time} Uhr", TR.weekdays_full[d]),
     ret_estimate: |n, until, rec| {
         format!(
-            "{n} Stände, bis {until}{}",
+            "{n} Stände, reicht {until} zurück{}",
             if rec { " · empfohlen" } else { "" }
         )
     },
     ret_amount,
     ret_of: |q| format!("von {q}"),
-    ret_points: |d| format!("Wiederherstellungspunkte bei täglichem Backup, zurück bis {d}"),
+    ret_points: |d| format!("Wiederherstellungspunkte bei täglichem Backup, reicht {d} zurück"),
     ret_remove_now: |n| {
         if n == 1 {
             "Beim nächsten Aufräumen fällt 1 vorhandener Stand weg.".into()
