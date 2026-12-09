@@ -10,16 +10,20 @@ const KEEP_INDEXES: i64 = 5;
 
 pub async fn replace(db: &Db, snaps: &[Snapshot]) -> Result<()> {
     let mut tx = db.begin().await?;
-    sqlx::query("DELETE FROM snapshots").execute(&mut *tx).await?;
+    sqlx::query("DELETE FROM snapshots")
+        .execute(&mut *tx)
+        .await?;
     for s in snaps {
-        sqlx::query("INSERT INTO snapshots (id, time, hostname, paths, bytes) VALUES (?, ?, ?, ?, ?)")
-            .bind(&s.id)
-            .bind(s.time)
-            .bind(&s.hostname)
-            .bind(serde_json::to_string(&s.paths)?)
-            .bind(s.total_bytes_processed.map(|b| b as i64))
-            .execute(&mut *tx)
-            .await?;
+        sqlx::query(
+            "INSERT INTO snapshots (id, time, hostname, paths, bytes) VALUES (?, ?, ?, ?, ?)",
+        )
+        .bind(&s.id)
+        .bind(s.time)
+        .bind(&s.hostname)
+        .bind(serde_json::to_string(&s.paths)?)
+        .bind(s.total_bytes_processed.map(|b| b as i64))
+        .execute(&mut *tx)
+        .await?;
     }
     sqlx::query("DELETE FROM snapshot_index WHERE snapshot_id NOT IN (SELECT id FROM snapshots)")
         .execute(&mut *tx)

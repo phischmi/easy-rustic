@@ -154,12 +154,18 @@ impl Queue {
             _ => {}
         }
         self.check_repo().await;
-        if matches!(self.repo_state(), RepoState::Ready)
-            && db::stats::latest(&self.inner.db)
+        // Figures and the snapshot list are missing on a fresh start and after
+        // an update that added the snapshot list.
+        let missing = db::stats::latest(&self.inner.db)
+            .await
+            .ok()
+            .flatten()
+            .is_none()
+            || db::snapshots::all(&self.inner.db)
                 .await
-                .ok()
-                .flatten()
-                .is_none()
+                .is_ok_and(|s| s.is_empty());
+        if matches!(self.repo_state(), RepoState::Ready)
+            && missing
             && let Err(e) = self.enqueue(jobs::KIND_REFRESH, "Kennzahlen").await
         {
             tracing::error!(error = ?e, "queueing refresh");
@@ -238,8 +244,9 @@ impl Queue {
             jobs::KIND_BACKUP => {
                 let o = self.backup(job).await?;
                 if self.inner.quota.is_some() && self.settings().await.storage_limit {
-                    let _ = jobs::enqueue(&self.inner.db, jobs::KIND_ROLLOVER, None, "Speichergrenze")
-                        .await;
+                    let _ =
+                        jobs::enqueue(&self.inner.db, jobs::KIND_ROLLOVER, None, "Speichergrenze")
+                            .await;
                 }
                 Ok(o)
             }

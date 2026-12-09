@@ -14,9 +14,33 @@ pub const DEFAULT_CLEANUP_SCHEDULE: &str = "0 4 * * 0";
 
 /// The three presets on the retention page; "Ausgewogen" is the default.
 pub const PRESETS: [(&str, Retention); 3] = [
-    ("Sparsam", Retention { daily: 7, weekly: 0, monthly: 6, yearly: 0 }),
-    ("Ausgewogen", Retention { daily: 14, weekly: 8, monthly: 12, yearly: 0 }),
-    ("Gründlich", Retention { daily: 30, weekly: 26, monthly: 24, yearly: 5 }),
+    (
+        "Sparsam",
+        Retention {
+            daily: 7,
+            weekly: 0,
+            monthly: 6,
+            yearly: 0,
+        },
+    ),
+    (
+        "Ausgewogen",
+        Retention {
+            daily: 14,
+            weekly: 8,
+            monthly: 12,
+            yearly: 0,
+        },
+    ),
+    (
+        "Gründlich",
+        Retention {
+            daily: 30,
+            weekly: 26,
+            monthly: 24,
+            yearly: 5,
+        },
+    ),
 ];
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

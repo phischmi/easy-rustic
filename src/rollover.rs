@@ -61,7 +61,9 @@ pub fn to_free(stored: u64, quota: u64) -> u64 {
 pub fn candidates(snaps: &[Snapshot], now: i64) -> Vec<String> {
     let mut newest: HashMap<(&str, &[String]), i64> = HashMap::new();
     for s in snaps {
-        let t = newest.entry((s.hostname.as_str(), s.paths.as_slice())).or_insert(s.time);
+        let t = newest
+            .entry((s.hostname.as_str(), s.paths.as_slice()))
+            .or_insert(s.time);
         *t = (*t).max(s.time);
     }
     let floor = now - KEEP_DAYS * 86_400;

@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Datei zurückholen{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <h1>Datei zurückholen</h1>
+    <p class="muted">Wähle einen Zeitpunkt, such die Datei und hol sie dir zurück. Deine aktuellen Daten bleiben unangetastet.</p>
+  </div>
+</header>
+
+{% if let Some(n) = started %}
+<p class="notice" role="status">{% if *n == 1 %}Der Eintrag wird{% else %}{{ n }} Einträge werden{% endif %} zurückgeholt. Den Fortschritt siehst du in der <a href="/">Übersicht</a>, das Ergebnis im <a href="/verlauf">Verlauf</a>.</p>
+{% endif %}
+
+<section class="stack-s">
+  <span class="step">1 · Zeitpunkt wählen</span>
+  <nav class="points" aria-label="Zeitpunkte">
+    {% for p in points %}
+    <a class="point{% if p.current %} current{% endif %}" href="{{ p.url }}" {% if p.current %}aria-current="true"{% endif %}><strong>{{ p.day }}</strong><span>{{ p.sub }}</span></a>
+    {% endfor %}
+  </nav>
+</section>
+
+<div class="row restore-row">
+  <section class="card files-card">
+    <div class="files-head">
+      <span class="step">2 · Datei finden – Stand {{ picked }}</span>
+      <form class="search" role="search" hx-get="/zurueckholen/liste" hx-target="#files" hx-swap="outerHTML" hx-trigger="input changed delay:300ms from:input, submit">
+        <input type="hidden" name="stand" value="{{ stand }}">
+        <input type="hidden" name="pfad" value="{{ pfad }}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+        <input type="search" name="q" value="{{ query }}" placeholder="Dateiname suchen, z. B. rechnung" aria-label="Dateien durchsuchen" autocomplete="off">
+      </form>
+    </div>
+    {{ files_html|safe }}
+  </section>
+
+  <aside class="card restore-aside">
+    <span class="step">3 · Zurückholen</span>
+    <div class="stack-xs">
+      <strong class="big" id="sel-count" data-none="Nichts ausgewählt">Nichts ausgewählt</strong>
+      <span class="muted small" id="sel-size">Stand {{ picked }}</span>
+    </div>
+    <fieldset class="targets">
+      <legend>Wohin?</legend>
+      <label class="target selected">
+        <input type="radio" name="ziel" value="restore" checked form="restore-form">
+        <span><strong>In den Restore-Ordner</strong><span class="small">{{ restore_dir }}/&lt;Datum&gt; · empfohlen</span></span>
+      </label>
+      <label class="target disabled">
+        <input type="radio" name="ziel" value="original" disabled>
+        <span><strong>An den Originalort</strong><span class="small muted">kommt später</span></span>
+      </label>
+    </fieldset>
+    <button class="primary" type="submit" form="restore-form" id="restore-btn" disabled>Zurückholen</button>
+    {% if let Some(z) = zip %}<a class="card-link center" href="{{ z }}">Ganzen Ordner herunterladen (.zip)</a>{% endif %}
+  </aside>
+</div>
+{% endblock %}

@@ -32,7 +32,6 @@ pub fn routes() -> Router<AppState> {
         .route("/events", get(events))
         .route("/backup", post(backup_now))
         .route("/repo/init", post(repo_init))
-        .route("/zurueckholen", get(|s, t| soon(s, t, "restore")))
         .route("/aufbewahrung", get(|s, t| soon(s, t, "retention")))
         .route("/fragmente/speicher", get(storage_box))
 }
@@ -121,23 +120,31 @@ async fn status_view(s: &AppState, live: &Live) -> AppResult<StatusView> {
         let title = match r.kind.as_str() {
             jobs::KIND_BACKUP => format!("Backup läuft – {}", r.label),
             jobs::KIND_INIT => "Speicherziel wird eingerichtet".into(),
+            jobs::KIND_RESTORE => format!("{} wird zurückgeholt", r.label),
+            jobs::KIND_CLEANUP => "Alte Stände werden aufgeräumt".into(),
+            jobs::KIND_ROLLOVER => "Speichergrenze wird geprüft".into(),
             _ => "Kennzahlen werden aktualisiert".into(),
         };
         let mut v = StatusView::new("running", title, "Wird vorbereitet …");
+        let verb = if r.kind == jobs::KIND_RESTORE {
+            "zurückgeholt"
+        } else {
+            "geprüft"
+        };
         if let Some(p) = &r.progress {
             let elapsed = (now - r.started_at).max(1) as u64;
             let speed = p.bytes_done / elapsed;
             if p.total_bytes == 0 {
                 v.progress = Some(0);
                 v.text = format!(
-                    "Umfang wird ermittelt … · {} geprüft",
+                    "Umfang wird ermittelt … · {} {verb}",
                     fmt::bytes(p.bytes_done)
                 );
             } else {
                 let pct = (p.fraction() * 100.0).floor() as u8;
                 v.progress = Some(pct);
                 v.text = format!(
-                    "{pct} % · {} von {} geprüft · {}/s",
+                    "{pct} % · {} von {} {verb} · {}/s",
                     fmt::bytes(p.bytes_done),
                     fmt::bytes(p.total_bytes),
                     fmt::bytes(speed),

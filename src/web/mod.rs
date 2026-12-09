@@ -7,6 +7,7 @@ pub mod fmt;
 mod ha;
 mod history;
 mod pages;
+mod restore;
 mod settings;
 mod sources;
 pub mod theme;
@@ -35,6 +36,7 @@ pub fn router(state: AppState) -> Router {
         .merge(settings::routes())
         .merge(ha::routes())
         .merge(history::routes())
+        .merge(restore::routes())
         .layer(middleware::from_fn_with_state(
             state.clone(),
             auth::require_login,

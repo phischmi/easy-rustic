@@ -34,3 +34,38 @@ document.addEventListener("click", function (ev) {
     });
   }
 });
+
+// Restore page: count the selection and enable the button.
+function updateSelection() {
+  var count = document.getElementById("sel-count");
+  if (!count) return;
+  var boxes = document.querySelectorAll("#restore-form input[name=auswahl]:checked");
+  var bytes = 0, folders = 0;
+  boxes.forEach(function (b) {
+    var n = parseInt(b.getAttribute("data-bytes") || "0", 10);
+    if (n === 0) folders++;
+    bytes += n;
+    b.closest("li").classList.add("selected");
+  });
+  document.querySelectorAll("#restore-form input[name=auswahl]:not(:checked)").forEach(function (b) {
+    b.closest("li").classList.remove("selected");
+  });
+  var n = boxes.length;
+  count.textContent = n === 0 ? count.getAttribute("data-none") : n === 1 ? "1 Eintrag" : n + " Einträge";
+  var size = document.getElementById("sel-size");
+  if (size && n > 0) {
+    var units = ["B", "KB", "MB", "GB", "TB"], v = bytes, u = 0;
+    while (v >= 1000 && u < units.length - 1) { v /= 1000; u++; }
+    var text = (u === 0 ? v : v.toFixed(1).replace(".", ",")) + " " + units[u];
+    size.textContent = (bytes > 0 ? text : "") + (folders > 0 ? (bytes > 0 ? " und " : "") + (folders === 1 ? "1 Ordner" : folders + " Ordner") : "");
+  }
+  var btn = document.getElementById("restore-btn");
+  if (btn) {
+    btn.disabled = n === 0;
+    btn.textContent = n === 0 ? "Zurückholen" : (n === 1 ? "1 Eintrag" : n + " Einträge") + " zurückholen";
+  }
+}
+document.addEventListener("change", function (ev) {
+  if (ev.target.matches && ev.target.matches("#restore-form input[name=auswahl]")) updateSelection();
+});
+document.addEventListener("htmx:afterSwap", updateSelection);

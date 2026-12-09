@@ -54,6 +54,7 @@ pub async fn state(dir: &Path, rustic: RusticConfig) -> AppState {
         target_name: "Test".into(),
         default_source: None,
         sources_root: dir.to_path_buf(),
+        restore_dir: dir.join("restore"),
         public_url: None,
         mqtt_password: None,
         rustic: rustic.clone(),

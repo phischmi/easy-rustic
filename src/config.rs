@@ -44,6 +44,8 @@ pub struct Config {
     pub default_source: Option<PathBuf>,
     /// The folder browser for sources stays inside this directory.
     pub sources_root: PathBuf,
+    /// Where restored files go, one folder per restore.
+    pub restore_dir: PathBuf,
     /// Address of the UI, linked from Home Assistant.
     pub public_url: Option<String>,
     /// Overrides the MQTT password stored in the UI.
@@ -168,6 +170,7 @@ impl Config {
             target_name: v("TARGET_NAME").unwrap_or_else(|| repository_host(&repository)),
             default_source: v("DEFAULT_SOURCE").map(PathBuf::from),
             sources_root: PathBuf::from(v("SOURCES_ROOT").unwrap_or_else(|| "/sources".into())),
+            restore_dir: PathBuf::from(v("RESTORE_DIR").unwrap_or_else(|| "/restore".into())),
             public_url: v("PUBLIC_URL"),
             mqtt_password: secret(&format!("{p}MQTT_PASSWORD"))?,
             rustic: RusticConfig {

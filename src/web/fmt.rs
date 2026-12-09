@@ -104,6 +104,29 @@ pub fn when(ts: i64, now: i64) -> String {
     }
 }
 
+/// `Heute`, `Gestern`, `Sa, 6. Dez`
+pub fn day(ts: i64, now: i64) -> String {
+    let w = when(ts, now);
+    w.rsplit_once(", ")
+        .map_or(w.clone(), |(d, _)| d.to_string())
+}
+
+/// `02:14`
+pub fn clock(ts: i64) -> String {
+    let t = local(ts);
+    format!("{:02}:{:02}", t.hour(), t.minute())
+}
+
+/// `2026-12-09`, the local day.
+pub fn day_key(ts: i64) -> String {
+    local(ts).format("%Y-%m-%d").to_string()
+}
+
+/// `2026-12-09_1430`, for folder names.
+pub fn stamp(ts: i64) -> String {
+    local(ts).format("%Y-%m-%d_%H%M").to_string()
+}
+
 /// `heute um 02:14 Uhr`
 pub fn when_lower(ts: i64, now: i64) -> String {
     let w = when(ts, now);

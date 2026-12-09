@@ -45,9 +45,13 @@ async fn page(State(s): State<AppState>, theme: Theme) -> AppResult<Response> {
             let what = match j.kind.as_str() {
                 jobs::KIND_BACKUP => format!("Backup – {}", j.label),
                 jobs::KIND_INIT => "Speicherziel einrichten".into(),
+                jobs::KIND_RESTORE => format!("Zurückholen – {}", j.label),
+                jobs::KIND_CLEANUP => "Aufräumen".into(),
+                jobs::KIND_ROLLOVER => "Speichergrenze".into(),
                 _ => "Kennzahlen aktualisieren".into(),
             };
             let (result, tone) = match j.status.as_str() {
+                "ok" if j.result.is_some() => (j.result.clone().unwrap_or_default(), "ok"),
                 "ok" => (
                     j.data_added.map_or("erfolgreich".into(), |a| {
                         format!("+{} neue Daten", fmt::bytes(a as u64))
