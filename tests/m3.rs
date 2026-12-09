@@ -110,7 +110,6 @@ async fn add_source(s: &AppState, name: &str, path: &Path) {
             enabled: true,
             snapshot_mode: false,
             subpath: String::new(),
-            snapshot_pattern: String::new(),
         },
     )
     .await
@@ -581,10 +580,10 @@ async fn storage_limit_keeps_the_floor_and_stops_on_a_mass_backup() {
 }
 
 // ---------------------------------------------------------------------------
-// Excludes for all sources and the snapshot name filter
+// Excludes for all sources and per source
 
 #[tokio::test(flavor = "multi_thread")]
-async fn global_excludes_and_snapshot_pattern() {
+async fn global_and_source_excludes() {
     let dir = tempfile::tempdir().unwrap();
     let repo = dir.path().join("repo");
     let rustic = common::rustic_config(repo.to_str().unwrap(), "pw", &dir.path().join("cache"));
@@ -598,9 +597,9 @@ async fn global_excludes_and_snapshot_pattern() {
         .unwrap();
     wait_idle(&state).await;
 
-    // Snapshot folder with a dated snapshot and a manual one that sorts higher.
+    // Two snapshots; the newer one is backed up.
     let snaps = dir.path().join("@snapshots");
-    for (name, file) in [("2026-12-09", "echt.txt"), ("zz-manuell", "falsch.txt")] {
+    for (name, file) in [("2026-12-08", "alt.txt"), ("2026-12-09", "echt.txt")] {
         let d = snaps.join(name).join("Ordner");
         std::fs::create_dir_all(&d).unwrap();
         std::fs::write(d.join(file), b"x").unwrap();
@@ -618,7 +617,6 @@ async fn global_excludes_and_snapshot_pattern() {
             enabled: true,
             snapshot_mode: true,
             subpath: String::new(),
-            snapshot_pattern: r"^\d{4}-\d{2}-\d{2}$".into(),
         },
     )
     .await
@@ -640,13 +638,61 @@ async fn global_excludes_and_snapshot_pattern() {
         .collect();
     assert!(names.contains(&"echt.txt".to_string()), "{names:?}");
     assert!(
-        !names.contains(&"falsch.txt".to_string()),
-        "pattern skips the manual snapshot"
+        !names.contains(&"alt.txt".to_string()),
+        "only the newest snapshot"
     );
     assert!(
         !names.contains(&".DS_Store".to_string()),
         "global exclude, any depth"
     );
     assert!(!names.contains(&"notiz.tmp".to_string()), "source exclude");
+    shutdown.cancel();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn storage_limit_stops_above_twenty_states() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("Fotos");
+    std::fs::create_dir(&data).unwrap();
+    let path = data.display().to_string();
+    let now = db::now();
+    // 40 old states of 100 bytes, quota 1000: far more than 20 would have to go.
+    let old: Vec<_> = (15..55)
+        .map(|d| {
+            (
+                Snapshot {
+                    id: format!("old{d:02}"),
+                    time: now - d * DAY,
+                    hostname: "nas".into(),
+                    paths: vec![path.clone()],
+                    total_bytes_processed: Some(100),
+                },
+                100,
+                false,
+            )
+        })
+        .collect();
+    let fake = Arc::new(Fake {
+        snaps: Mutex::new(old),
+        next_size: Mutex::new(10),
+        path: path.clone(),
+    });
+    let rustic = common::rustic_config("/nonexistent", "x", dir.path());
+    let state = common::state_with(dir.path(), rustic, fake.clone(), Some(1_000)).await;
+    add_source(&state, "Fotos", &data).await;
+    let shutdown = CancellationToken::new();
+    tokio::spawn(state.queue.clone().run(shutdown.clone()));
+    state.queue.backup_all().await.unwrap();
+    wait_idle(&state).await;
+
+    assert_eq!(fake.live().len(), 41, "nothing deleted");
+    let limit = rollover::load(&state.db).await.unwrap();
+    assert!(limit.too_many && limit.last.is_none());
+    let f = ha::Facts::collect(&state).await.unwrap();
+    let codes: Vec<_> = ha::problems(&f, &state.settings.get().ha.rules)
+        .into_iter()
+        .map(|r| r.code)
+        .collect();
+    assert!(codes.contains(&"rollover_too_many"), "{codes:?}");
     shutdown.cancel();
 }

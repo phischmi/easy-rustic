@@ -38,6 +38,9 @@ pub struct LimitState {
     pub blocked: bool,
     /// Even deleting old states does not get below the threshold.
     pub too_small: bool,
+    /// More than `MAX_DELETE` states would have to go; nothing was deleted.
+    #[serde(default)]
+    pub too_many: bool,
 }
 
 pub async fn load(db: &db::Db) -> Result<LimitState> {
@@ -57,7 +60,7 @@ pub fn to_free(stored: u64, quota: u64) -> u64 {
     stored.saturating_sub(quota / 100 * TARGET_PCT)
 }
 
-/// States that may go, oldest first, at most `MAX_DELETE`.
+/// States that may go, oldest first.
 pub fn candidates(snaps: &[Snapshot], now: i64) -> Vec<String> {
     let mut newest: HashMap<(&str, &[String]), i64> = HashMap::new();
     for s in snaps {
@@ -73,10 +76,7 @@ pub fn candidates(snaps: &[Snapshot], now: i64) -> Vec<String> {
         .filter(|s| newest[&(s.hostname.as_str(), s.paths.as_slice())] != s.time)
         .collect();
     out.sort_by_key(|s| s.time);
-    out.into_iter()
-        .take(MAX_DELETE)
-        .map(|s| s.id.clone())
-        .collect()
+    out.into_iter().map(|s| s.id.clone()).collect()
 }
 
 pub fn suspicious(latest: u64, history: &[u64]) -> bool {
@@ -142,14 +142,6 @@ mod tests {
             snap("a20", 20, "/a"),
         ];
         assert_eq!(candidates(&snaps, 100 * DAY), ["a40", "a30", "a20"]);
-    }
-
-    #[test]
-    fn at_most_twenty() {
-        let snaps: Vec<Snapshot> = (15..60).map(|d| snap(&d.to_string(), d, "/a")).collect();
-        let c = candidates(&snaps, 100 * DAY);
-        assert_eq!(c.len(), MAX_DELETE);
-        assert_eq!(c[0], "59");
     }
 
     #[test]

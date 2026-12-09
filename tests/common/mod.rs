@@ -33,6 +33,7 @@ pub fn rustic_config(repo: &str, password: &str, cache: &Path) -> RusticConfig {
             session_token: None,
             region: None,
         },
+        bandwidth_mbit: Default::default(),
     }
 }
 

@@ -74,6 +74,19 @@
   </form>
 </section>
 
+<section class="card stack" id="bandbreite">
+  <h2>Bandbreite zum Speicherziel</h2>
+  <p class="muted">Begrenzt, wie schnell easy-rustic mit dem Speicherziel Daten austauscht, damit das erste große Backup nicht die ganze Leitung belegt. Gilt in beide Richtungen, also auch beim Zurückholen. Ein laufendes Backup behält seinen Wert, die Änderung greift beim nächsten.</p>
+  <form class="form" method="post" action="/einstellungen/bandbreite">
+    <label class="field">
+      <span>Höchstens (MBit/s)</span>
+      <input class="inline" type="number" name="mbit" min="1" step="1" inputmode="numeric" value="{% if s.bandwidth_mbit > 0 %}{{ s.bandwidth_mbit }}{% endif %}" placeholder="unbegrenzt">
+      <span class="hint">Leer lassen für unbegrenzt. Als Faustregel etwa die Hälfte deiner Upload-Geschwindigkeit. Wirkt nur bei S3-Speicherzielen.</span>
+    </label>
+    <div class="form-actions"><button class="primary" type="submit">Speichern</button></div>
+  </form>
+</section>
+
 <section class="card stack" id="luecken">
   <h2>Nicht gesicherte Ordner anzeigen</h2>
   <p class="muted">Diese Ordner erscheinen unter „Was wird gesichert?“ als Warnung, solange keine Quelle sie enthält, z. B. das Verzeichnis mit den VM-Images.</p>

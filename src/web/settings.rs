@@ -29,6 +29,7 @@ pub fn routes() -> Router<AppState> {
         .route("/einstellungen/zeitplan", post(save_schedule))
         .route("/einstellungen/luecken", post(save_gaps))
         .route("/einstellungen/ausnahmen", post(save_excludes))
+        .route("/einstellungen/bandbreite", post(save_bandwidth))
         .route("/einstellungen/export", get(export))
         .route("/einstellungen/import", post(import_preview))
         .route("/einstellungen/import/anwenden", post(import_apply))
@@ -124,6 +125,9 @@ fn failed(code: &str) -> Response {
 fn error_text(code: &str) -> Option<String> {
     let t = match code {
         "port" => "Der Port muss eine Zahl zwischen 1 und 65535 sein, meist 1883.",
+        "bandbreite" => {
+            "Gib die Bandbreite als ganze Zahl in MBit/s an, z. B. 20, oder lass das Feld leer für unbegrenzt."
+        }
         "host" => "Gib beim Broker nur den Namen oder die IP-Adresse an, z. B. 192.168.1.10.",
         "cron" => {
             "Der Cron-Ausdruck ist ungültig. Beispiel: „0 2 * * *“ für jede Nacht um 02:00 Uhr."
@@ -237,6 +241,29 @@ async fn save_gaps(State(st): State<AppState>, Form(f): Form<GapsForm>) -> AppRe
         .collect();
     st.settings.update(|s| s.gap_paths = paths).await?;
     Ok(back("luecken"))
+}
+
+#[derive(Deserialize)]
+struct BandwidthForm {
+    #[serde(default)]
+    mbit: String,
+}
+
+async fn save_bandwidth(
+    State(st): State<AppState>,
+    Form(f): Form<BandwidthForm>,
+) -> AppResult<Response> {
+    let v = f.mbit.trim();
+    let mbit = if v.is_empty() {
+        0
+    } else {
+        match v.parse::<u32>() {
+            Ok(n) if n <= 100_000 => n,
+            _ => return Ok(failed("bandbreite")),
+        }
+    };
+    st.settings.update(|s| s.bandwidth_mbit = mbit).await?;
+    Ok(back("bandbreite"))
 }
 
 #[derive(Deserialize)]
@@ -368,6 +395,14 @@ async fn import_preview(
                         "keine".into()
                     } else {
                         cfg.gap_paths.join(", ")
+                    },
+                ),
+                (
+                    "Bandbreite",
+                    if cfg.bandwidth_mbit == 0 {
+                        "unbegrenzt".into()
+                    } else {
+                        format!("{} MBit/s", cfg.bandwidth_mbit)
                     },
                 ),
                 (

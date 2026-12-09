@@ -27,6 +27,8 @@ pub struct Config {
     pub gap_paths: Vec<String>,
     #[serde(default)]
     pub global_excludes: Vec<String>,
+    #[serde(default)]
+    pub bandwidth_mbit: u32,
     pub retention: Retention,
     pub ha: HaSettings,
     #[serde(default)]
@@ -48,8 +50,6 @@ pub struct SourceEntry {
     pub snapshot_mode: bool,
     #[serde(default)]
     pub subpath: String,
-    #[serde(default)]
-    pub snapshot_pattern: String,
 }
 
 fn yes() -> bool {
@@ -65,6 +65,7 @@ pub async fn export(db: &Db, settings: &SettingsStore, stamp: &str) -> Result<St
         storage_limit: s.storage_limit,
         gap_paths: s.gap_paths,
         global_excludes: s.global_excludes,
+        bandwidth_mbit: s.bandwidth_mbit,
         retention: s.retention,
         ha: s.ha,
         sources: db::sources::all(db)
@@ -78,7 +79,6 @@ pub async fn export(db: &Db, settings: &SettingsStore, stamp: &str) -> Result<St
                 enabled: s.enabled,
                 snapshot_mode: s.snapshot_mode,
                 subpath: s.subpath,
-                snapshot_pattern: s.snapshot_pattern,
             })
             .collect(),
     };
@@ -144,12 +144,6 @@ pub fn check(text: &str, root: &Path) -> Result<Checked, String> {
                 root.display()
             ));
         }
-        let pat = s.snapshot_pattern.trim();
-        if !pat.is_empty() && regex::Regex::new(pat).is_err() {
-            return Err(format!(
-                "Das Snapshot-Muster von „{name}“ ist kein gültiger regulärer Ausdruck: {pat}"
-            ));
-        }
         if s.subpath.split('/').any(|p| p == "..") {
             return Err(format!(
                 "Der Unterordner von „{name}“ führt mit „..“ nach oben."
@@ -193,7 +187,6 @@ pub async fn apply(db: &Db, settings: &SettingsStore, c: Config) -> Result<()> {
                 enabled: n.enabled,
                 snapshot_mode: n.snapshot_mode,
                 subpath: n.subpath.trim_matches('/').to_string(),
-                snapshot_pattern: n.snapshot_pattern.trim().to_string(),
             },
         )
         .await?;
@@ -205,6 +198,7 @@ pub async fn apply(db: &Db, settings: &SettingsStore, c: Config) -> Result<()> {
             s.storage_limit = c.storage_limit;
             s.gap_paths = c.gap_paths;
             s.global_excludes = c.global_excludes;
+            s.bandwidth_mbit = c.bandwidth_mbit;
             s.retention = c.retention;
             s.ha = c.ha;
         })

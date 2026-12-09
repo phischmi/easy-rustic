@@ -353,6 +353,11 @@ async fn page(
         "Braucht ein Kontingent: EASY_RUSTIC_STORAGE_QUOTA_GB ist nicht gesetzt.".into()
     } else if state.blocked {
         "Ausgesetzt: Das letzte Backup war auffällig groß. Es wurde nichts gelöscht.".into()
+    } else if state.too_many {
+        format!(
+            "Abgebrochen: Es müssten mehr als {} alte Stände gelöscht werden. Es wurde nichts gelöscht.",
+            rollover::MAX_DELETE
+        )
     } else if state.too_small {
         "Das Kontingent reicht nicht, obwohl alte Stände gelöscht wurden.".into()
     } else {

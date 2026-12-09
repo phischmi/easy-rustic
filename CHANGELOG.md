@@ -1,11 +1,17 @@
 # Changelog
 
-## 0.3.1
+## 0.3.2
 
-- NAS-snapshot sources take an optional regular expression: only snapshot folders whose name matches
-  count when picking the newest one.
+- Bandwidth limit to the storage target (Mbit/s) in the settings, for S3 targets; part of the
+  configuration export.
 - Exclude patterns for all sources in the settings, by default `.DS_Store`, `._*` and `Thumbs.db`.
-  They are part of the configuration export.
+- Prune waits until running downloads and file-list builds have finished; it deletes pack files at once.
+- The storage limit stops without deleting anything and reports a problem if more than 20 states would
+  have to go.
+- The rule „Aufräumen nicht gelaufen“ is on by default.
+- The snapshot name filter from 0.3.1 is gone again (simpler; it comes back if needed).
+- README: keep the repository password and S3 keys outside the NAS; no `restic prune` alongside
+  easy-rustic.
 
 ## 0.3.0 – Milestone 3: restore, retention, storage limit
 

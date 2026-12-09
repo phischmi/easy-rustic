@@ -257,3 +257,48 @@ async fn rules_accept_empty_numbers() {
         .unwrap();
     assert_eq!(resp.status(), StatusCode::SEE_OTHER);
 }
+
+#[tokio::test]
+async fn bandwidth_limit_is_validated() {
+    let (app, _t) = app().await;
+    let c = login(&app).await;
+    let post = |v: &str| authed_form("/einstellungen/bandbreite", &format!("mbit={v}"), &c);
+    let resp = app.clone().oneshot(post("20")).await.unwrap();
+    assert!(
+        resp.headers()[header::LOCATION]
+            .to_str()
+            .unwrap()
+            .contains("gespeichert")
+    );
+    let page = body(
+        app.clone()
+            .oneshot(get("/einstellungen", &c))
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert!(page.contains("value=\"20\""));
+    let resp = app.clone().oneshot(post("schnell")).await.unwrap();
+    assert!(
+        resp.headers()[header::LOCATION]
+            .to_str()
+            .unwrap()
+            .contains("fehler=bandbreite")
+    );
+    let resp = app.clone().oneshot(post("")).await.unwrap();
+    assert!(
+        resp.headers()[header::LOCATION]
+            .to_str()
+            .unwrap()
+            .contains("gespeichert")
+    );
+    let page = body(
+        app.clone()
+            .oneshot(get("/einstellungen", &c))
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert!(page.contains("placeholder=\"unbegrenzt\""));
+    assert!(!page.contains("value=\"20\""));
+}

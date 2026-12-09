@@ -28,14 +28,10 @@ pub fn subdirs(dir: &Path) -> std::io::Result<Vec<String>> {
 /// The newest snapshot folder in `parent`, by name in natural order
 /// (`2026-12-09_0100`, `snap-10` after `snap-9`). File times don't help:
 /// a btrfs snapshot's root folder keeps the times of the original.
-pub fn newest_snapshot(
-    parent: &Path,
-    pattern: Option<&regex::Regex>,
-) -> std::io::Result<Option<PathBuf>> {
+pub fn newest_snapshot(parent: &Path) -> std::io::Result<Option<PathBuf>> {
     Ok(std::fs::read_dir(parent)?
         .flatten()
         .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
-        .filter(|e| pattern.is_none_or(|re| re.is_match(&e.file_name().to_string_lossy())))
         .map(|e| e.path())
         .max_by(|a, b| natural(&a.to_string_lossy(), &b.to_string_lossy())))
 }
@@ -90,21 +86,15 @@ mod tests {
     #[test]
     fn newest_snapshot_wins() {
         let tmp = tempfile::tempdir().unwrap();
-        for d in ["2026-12-09", "2026-12-08", "2026-12-10", "manuell"] {
+        for d in ["2026-12-09", "2026-12-08", "2026-12-10"] {
             std::fs::create_dir(tmp.path().join(d)).unwrap();
         }
-        let newest = |re: Option<&str>| {
-            let re = re.map(|r| regex::Regex::new(r).unwrap());
-            newest_snapshot(tmp.path(), re.as_ref())
+        assert!(
+            newest_snapshot(tmp.path())
                 .unwrap()
-                .map(|p| p.file_name().unwrap().to_string_lossy().to_string())
-        };
-        assert_eq!(newest(None).as_deref(), Some("manuell"));
-        assert_eq!(
-            newest(Some(r"^\d{4}-\d{2}-\d{2}$")).as_deref(),
-            Some("2026-12-10")
+                .unwrap()
+                .ends_with("2026-12-10")
         );
-        assert_eq!(newest(Some("^nichts")), None);
     }
 
     #[test]

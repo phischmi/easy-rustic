@@ -410,9 +410,10 @@ impl Queue {
         let engine = &self.inner.engine;
         let stored = engine.stats().await?.stored_bytes;
         if !rollover::over(stored, quota, rollover::START_PCT) {
-            if state.blocked || state.too_small {
+            if state.blocked || state.too_small || state.too_many {
                 state.blocked = false;
                 state.too_small = false;
+                state.too_many = false;
                 rollover::store(db, &state).await?;
             }
             return done("Genug Platz, nichts zu tun");
@@ -435,11 +436,27 @@ impl Queue {
         state.blocked = false;
 
         let snaps = engine.snapshots().await?;
-        let cands = rollover::candidates(&snaps, db::now());
+        let all = rollover::candidates(&snaps, db::now());
+        let cands = &all[..all.len().min(rollover::MAX_DELETE)];
         let need = rollover::to_free(stored, quota);
+        let enough = !cands.is_empty() && engine.prune_estimate(cands).await? >= need;
+        state.too_many = !enough && all.len() > cands.len();
+        if state.too_many {
+            tracing::warn!(
+                eligible = all.len(),
+                "storage limit stopped: more than {} states would have to go",
+                rollover::MAX_DELETE
+            );
+            state.too_small = false;
+            rollover::store(db, &state).await?;
+            return done(&format!(
+                "Abgebrochen: Es müssten mehr als {} alte Stände gelöscht werden. Nichts gelöscht",
+                rollover::MAX_DELETE
+            ));
+        }
         // Smallest number of oldest states whose removal frees enough.
         let mut k = cands.len();
-        if k > 0 && engine.prune_estimate(&cands).await? >= need {
+        if enough {
             let (mut lo, mut hi) = (1, k);
             while lo < hi {
                 let mid = (lo + hi) / 2;
@@ -560,19 +577,13 @@ fn resolve_source(source: &db::sources::Source) -> Result<BackupSource, String> 
             excludes,
         });
     }
-    let pattern = source.snapshot_regex()?;
-    let newest = crate::sources::newest_snapshot(std::path::Path::new(&source.path), pattern.as_ref())
+    let newest = crate::sources::newest_snapshot(std::path::Path::new(&source.path))
         .map_err(|_| missing(&source.path))?
-        .ok_or_else(|| match &pattern {
-            None => format!(
+        .ok_or_else(|| {
+            format!(
                 "Im Ordner {} liegt kein NAS-Snapshot. Prüfe, ob die NAS Snapshots anlegt und der richtige Ordner gewählt ist.",
                 source.path
-            ),
-            Some(re) => format!(
-                "Im Ordner {} liegt kein NAS-Snapshot, dessen Name auf „{}“ passt. Prüfe das Muster bei der Quelle.",
-                source.path,
-                re.as_str()
-            ),
+            )
         })?;
     let sub = source.subpath.trim_matches('/');
     let path = if sub.is_empty() {

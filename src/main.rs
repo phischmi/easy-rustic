@@ -120,6 +120,17 @@ async fn serve() -> Result<()> {
         ha: Arc::default(),
     };
     let shutdown = CancellationToken::new();
+    let bandwidth = cfg.rustic.bandwidth_mbit.clone();
+    let mut rx = settings.subscribe();
+    tokio::spawn(async move {
+        loop {
+            let mbit = rx.borrow_and_update().bandwidth_mbit;
+            bandwidth.store(mbit, std::sync::atomic::Ordering::Relaxed);
+            if rx.changed().await.is_err() {
+                return;
+            }
+        }
+    });
     let worker = tokio::spawn(queue.clone().run(shutdown.clone()));
     for plan in [scheduler::Plan::Backup, scheduler::Plan::Cleanup] {
         tokio::spawn(scheduler::run(

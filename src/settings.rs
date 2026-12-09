@@ -55,6 +55,8 @@ pub struct Settings {
     pub gap_paths: Vec<String>,
     /// Exclude patterns for every source, before the source's own.
     pub global_excludes: Vec<String>,
+    /// Limit to the storage target in Mbit/s, 0 for none.
+    pub bandwidth_mbit: u32,
     pub ha: HaSettings,
     pub retention: Retention,
     /// Cron expression for forget, prune and check.
@@ -70,6 +72,7 @@ impl Default for Settings {
             schedule: DEFAULT_SCHEDULE.into(),
             gap_paths: Vec::new(),
             global_excludes: DEFAULT_EXCLUDES.iter().map(|s| s.to_string()).collect(),
+            bandwidth_mbit: 0,
             ha: HaSettings::default(),
             retention: PRESETS[1].1,
             cleanup_schedule: DEFAULT_CLEANUP_SCHEDULE.into(),
@@ -152,7 +155,7 @@ impl Default for Rules {
             storage: true,
             storage_pct: 80,
             restore_test_failed: true,
-            prune_overdue: false,
+            prune_overdue: true,
             prune_days: 14,
             rollover_triggered: false,
             rollover_blocked: true,

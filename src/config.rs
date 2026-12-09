@@ -62,6 +62,9 @@ pub struct RusticConfig {
     pub repository: Secret,
     pub password: Secret,
     pub s3: S3Config,
+    /// Bandwidth limit to the storage target in Mbit/s, 0 for none. Set from
+    /// the settings; shared, so a change applies to the next operation.
+    pub bandwidth_mbit: std::sync::Arc<std::sync::atomic::AtomicU32>,
 }
 
 /// Credentials and region for `s3:` repositories.
@@ -186,6 +189,7 @@ impl Config {
                     session_token: secret("AWS_SESSION_TOKEN")?,
                     region: var("AWS_DEFAULT_REGION").or_else(|| var("AWS_REGION")),
                 },
+                bandwidth_mbit: Default::default(),
             },
             data_dir,
             database_url,

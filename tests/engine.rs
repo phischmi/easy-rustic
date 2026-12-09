@@ -170,6 +170,36 @@ async fn browse_restore_and_clean_up(engine: &RusticEngine, tmp: &Path) {
     assert_eq!(engine.prune_estimate(&gone).await.unwrap(), 0);
     engine.delete_snapshots(&gone).await.unwrap();
     assert_eq!(engine.snapshots().await.unwrap().len(), 1);
+
+    // Prune waits while a download is still reading.
+    struct Gate(std::sync::mpsc::Receiver<()>);
+    impl std::io::Write for Gate {
+        fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+            let _ = self.0.recv();
+            Ok(b.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let (release, gate) = std::sync::mpsc::channel();
+    let file = format!("{base}/a.txt");
+    let kept = engine.snapshots().await.unwrap()[0].id.clone();
+    tokio::task::block_in_place(|| {
+        std::thread::scope(|sc| {
+            sc.spawn(|| engine.download(&kept, &file, false, Box::new(Gate(gate))));
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            let rt = tokio::runtime::Handle::current();
+            let waited = rt.block_on(tokio::time::timeout(
+                std::time::Duration::from_secs(2),
+                engine.prune(),
+            ));
+            for _ in 0..1000 {
+                let _ = release.send(());
+            }
+            assert!(waited.is_err(), "prune must wait for the download");
+        });
+    });
     engine.prune().await.unwrap();
     engine.check().await.unwrap();
 }

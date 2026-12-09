@@ -88,9 +88,14 @@ Snapshots der NAS**: each backup then takes the newest snapshot (plus an optiona
 `Fotos`). It is recorded under the folder's fixed path, so every backup builds on the previous one
 even though the snapshot's name changes daily. "Newest" means the highest name in natural order
 (dates and counters sort correctly); the form shows which one that is. If no new snapshot appears
-for 36 hours, the backup fails rather than silently saving an old state. If the folder also holds
-other folders (manual snapshots, say), give a regular expression for the names to consider, e.g.
-`^\d{4}-\d{2}-\d{2}`.
+for 36 hours, the backup fails rather than silently saving an old state.
+
+## Bandwidth
+
+Under **Einstellungen → Bandbreite zum Speicherziel** you can cap the transfer rate to the storage target
+in Mbit/s, so the first large upload does not fill your line. It applies in both directions (also to
+restores and downloads) and only to S3 targets. A running backup keeps its rate; a change applies to the
+next one.
 
 ## Excludes
 
@@ -173,6 +178,10 @@ reloaded once so the cookie is sent, which saves you a second sign-in.
 
 ## Emergency restore without easy-rustic
 
+**Keep the repository password and the S3 keys outside the NAS too**, e.g. in your password manager or
+on paper in a safe place. If the NAS is lost, the files under `secrets/` are lost with it, and without
+the password the backup cannot be read by anyone.
+
 If easy-rustic is broken or gone, any machine with restic can read the backup:
 
 ```sh
@@ -189,6 +198,10 @@ restic mount ./mnt                                # or browse all snapshots as a
 
 restic runs on Linux, macOS and Windows ([installation](https://restic.readthedocs.io/en/stable/020_installation.html)).
 The rustic command line works the same way (`RUSTIC_REPOSITORY`, `RUSTIC_PASSWORD_FILE`).
+
+Reading (`snapshots`, `ls`, `restore`, `check`) is safe at any time. Do not run `restic prune` or
+`restic forget` while easy-rustic is running: rustic does not see restic's locks, and two programs
+cleaning up the same repository at once can damage it. Stop the container first.
 
 ## Development
 

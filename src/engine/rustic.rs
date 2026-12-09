@@ -11,7 +11,7 @@ use std::{
     io::Write,
     path::{Path, PathBuf},
     sync::{
-        Arc, Mutex,
+        Arc, Mutex, RwLock,
         atomic::{AtomicU64, Ordering},
     },
     time::{Duration, Instant},
@@ -43,6 +43,9 @@ const MAX_REPORTED_ERRORS: usize = 50;
 
 pub struct RusticEngine {
     cfg: RusticConfig,
+    /// Prune deletes pack files at once; it waits for browsing and
+    /// downloads, which run outside the job queue.
+    reads: Arc<RwLock<()>>,
 }
 
 type Res<T> = std::result::Result<T, EngineError>;
@@ -53,7 +56,10 @@ fn rustic_err(e: Box<RusticError>) -> EngineError {
 
 impl RusticEngine {
     pub fn new(cfg: RusticConfig) -> Self {
-        Self { cfg }
+        Self {
+            cfg,
+            reads: Arc::default(),
+        }
     }
 
     async fn blocking<T: Send + 'static>(
@@ -143,6 +149,12 @@ fn freed(plan: &rustic_core::PrunePlan) -> u64 {
     s.remove + s.repackrm
 }
 
+/// The opendal throttle for a limit in Mbit/s. Every single transfer (a
+/// whole pack file) must fit into the burst; packs stay far below 256 MiB.
+fn throttle(mbit: u32) -> Option<String> {
+    (mbit > 0).then(|| format!("{}kB,256MiB", u64::from(mbit) * 125))
+}
+
 /// Accepts restic's `s3:https://host/bucket/path` and passes everything
 /// else (local path, `rest:`, `opendal:`) to rustic unchanged.
 fn backend_options(cfg: &RusticConfig) -> Res<BackendOptions> {
@@ -189,6 +201,11 @@ fn backend_options(cfg: &RusticConfig) -> Res<BackendOptions> {
         // A stalled connection fails instead of hanging the job.
         set("http-connect-timeout", "30s");
         set("http-read-timeout", "2m");
+    }
+    if let Some(t) = throttle(cfg.bandwidth_mbit.load(Ordering::Relaxed))
+        && repository.starts_with("opendal:")
+    {
+        set("throttle", &t);
     }
     Ok(BackendOptions::default()
         .repository(repository)
@@ -337,8 +354,10 @@ impl BackupEngine for RusticEngine {
 
     async fn list(&self, snapshot: &str, path: &str) -> Result<Vec<Entry>> {
         let (id, path) = (snapshot.to_string(), path.to_string());
+        let reads = self.reads.clone();
         let out = self
             .blocking("list", Some(QUICK_TIMEOUT), move |cfg| {
+                let _read = reads.read().unwrap_or_else(|e| e.into_inner());
                 let repo = opened(&cfg, NoProgressBars)?
                     .to_indexed()
                     .map_err(rustic_err)?;
@@ -359,8 +378,10 @@ impl BackupEngine for RusticEngine {
 
     async fn walk(&self, snapshot: &str) -> Result<Vec<Entry>> {
         let id = snapshot.to_string();
+        let reads = self.reads.clone();
         let out = self
             .blocking("walk", None, move |cfg| {
+                let _read = reads.read().unwrap_or_else(|e| e.into_inner());
                 let repo = opened(&cfg, NoProgressBars)?
                     .to_indexed()
                     .map_err(rustic_err)?;
@@ -429,6 +450,7 @@ impl BackupEngine for RusticEngine {
         zip: bool,
         mut w: Box<dyn Write + Send>,
     ) -> Result<()> {
+        let _read = self.reads.read().unwrap_or_else(|e| e.into_inner());
         let repo = opened(&self.cfg, NoProgressBars)?
             .to_indexed()
             .map_err(rustic_err)?;
@@ -524,8 +546,10 @@ impl BackupEngine for RusticEngine {
     }
 
     async fn prune(&self) -> Result<u64> {
+        let reads = self.reads.clone();
         let bytes = self
             .blocking("prune", None, move |cfg| {
+                let _write = reads.write().unwrap_or_else(|e| e.into_inner());
                 let repo = opened(&cfg, NoProgressBars)?;
                 let opts = prune_opts(vec![]);
                 let plan = repo.prune_plan(&opts).map_err(rustic_err)?;
@@ -622,5 +646,20 @@ impl RusticProgress for LiveProgress {
                 None => format!("{during}: {message}"),
             });
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::str::FromStr;
+
+    use super::*;
+
+    #[test]
+    fn throttle_option() {
+        assert_eq!(throttle(0), None);
+        let t = throttle(40).unwrap();
+        assert_eq!(t, "5000kB,256MiB");
+        assert!(rustic_backend::opendal::Throttle::from_str(&t).is_ok());
     }
 }

@@ -90,6 +90,8 @@ pub struct Facts {
     pub last_rollover: Option<Rollover>,
     pub rollover_blocked: bool,
     pub quota_too_small: bool,
+    /// The storage limit stopped: more than 20 states would have to go.
+    pub rollover_too_many: bool,
 }
 
 impl Facts {
@@ -121,6 +123,7 @@ impl Facts {
             last_rollover: limit.last,
             rollover_blocked: limit.blocked,
             quota_too_small: limit.too_small,
+            rollover_too_many: limit.too_many,
         })
     }
 
@@ -219,6 +222,15 @@ pub fn problems(f: &Facts, r: &Rules) -> Vec<Reason> {
         add(
             "quota_too_small",
             "Das Kontingent reicht trotz Speichergrenze nicht".into(),
+        );
+    }
+    if r.quota_too_small && f.rollover_too_many {
+        add(
+            "rollover_too_many",
+            format!(
+                "Die Speichergrenze müsste mehr als {} alte Stände löschen und hat abgebrochen",
+                crate::rollover::MAX_DELETE
+            ),
         );
     }
     out

@@ -34,11 +34,6 @@
     <span class="hint">So wird ein ruhender Stand gesichert. Gesichert wird er unter dem festen Pfad des Ordners, damit jedes Backup auf dem vorigen aufbaut. Der neueste Snapshot ist der mit dem höchsten Namen, z. B. dem spätesten Datum. Kommt 36 Stunden lang kein neuer dazu, schlägt das Backup fehl.</span>
     {% if let Some(n) = newest %}<span class="hint">Neuester Snapshot: <code>{{ n }}</code></span>{% endif %}
     <label class="field">
-      <span>Nur Snapshot-Ordner, deren Name passt (optional)</span>
-      <input class="mono" name="snapshot_pattern" value="{{ source.snapshot_pattern }}" placeholder="z. B. ^\d{4}-\d{2}-\d{2}" autocomplete="off" spellcheck="false">
-      <span class="hint">Ein regulärer Ausdruck für den Ordnernamen. Nützlich, wenn im Ordner auch andere Ordner liegen, etwa manuelle Snapshots. Leer lassen, um alle zu nehmen.</span>
-    </label>
-    <label class="field">
       <span>Unterordner im Snapshot (optional)</span>
       <input name="subpath" value="{{ source.subpath }}" placeholder="z. B. Fotos" autocomplete="off" spellcheck="false">
     </label>
