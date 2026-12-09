@@ -38,6 +38,35 @@ async fn login(app: &axum::Router) -> String {
     c.split(';').next().unwrap().to_string()
 }
 
+/// Without a public URL, `Secure` follows the request: set behind a TLS
+/// proxy, left out for plain `http://` in the LAN (else login would loop).
+#[tokio::test]
+async fn secure_cookie_follows_request_without_public_url() {
+    let tmp = tempfile::tempdir().unwrap();
+    let cfg = common::rustic_config("/nonexistent", "x", tmp.path());
+    let mut s = common::state(tmp.path(), cfg).await;
+    let mut c = (*s.cfg).clone();
+    c.secure_cookies = None;
+    s.cfg = std::sync::Arc::new(c);
+    let app = easy_rustic::web::router(s);
+    let login_body = format!("password={}", common::PASSWORD);
+
+    let resp = app
+        .clone()
+        .oneshot(form("/login", &login_body))
+        .await
+        .unwrap();
+    let c = resp.headers()[header::SET_COOKIE].to_str().unwrap();
+    assert!(c.contains("HttpOnly") && !c.contains("Secure"), "{c}");
+
+    let mut req = form("/login", &login_body);
+    req.headers_mut()
+        .insert("x-forwarded-proto", "https".parse().unwrap());
+    let resp = app.oneshot(req).await.unwrap();
+    let c = resp.headers()[header::SET_COOKIE].to_str().unwrap();
+    assert!(c.contains("Secure"), "{c}");
+}
+
 async fn body(resp: axum::response::Response) -> String {
     let b = axum::body::to_bytes(resp.into_body(), 1 << 20)
         .await

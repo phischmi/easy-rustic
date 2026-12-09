@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Login works over plain `http://` in the LAN without `EASY_RUSTIC_PUBLIC_URL`: the session cookie gets
+  `Secure` only when the request came over HTTPS (`X-Forwarded-Proto` from the proxy). A public URL
+  still fixes it either way.
+- README: new section „Only in the LAN“ (no domain, published port, what stays unencrypted).
+
 ## 0.3.3
 
 - The UI is available in German and English: switch in the sidebar, otherwise the browser's language,

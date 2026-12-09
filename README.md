@@ -70,7 +70,7 @@ never shows them.
 | `EASY_RUSTIC_TARGET_NAME` | repository host | name of the storage target in the sidebar |
 | `EASY_RUSTIC_USER_NAME` | | name in the greeting |
 | `EASY_RUSTIC_HOSTNAME` | `nas` | host name recorded in snapshots (the container's own changes on every recreate) |
-| `EASY_RUSTIC_PUBLIC_URL` | | address of the UI, e.g. `https://backup.example.com`; Home Assistant links to it. With `http://…` (local tests without TLS) cookies lose `Secure` |
+| `EASY_RUSTIC_PUBLIC_URL` | | address of the UI, e.g. `https://backup.example.com` or `http://192.168.1.10:8080`; Home Assistant links to it. It also fixes the cookie's `Secure` flag: on with `https://`, off with `http://`; without it, `Secure` is set when the proxy reports HTTPS (`X-Forwarded-Proto`) |
 | `EASY_RUSTIC_DATA_DIR` | `/data` | SQLite database and repository cache |
 | `EASY_RUSTIC_BIND` | `0.0.0.0:8080` | listen address |
 | `EASY_RUSTIC_LOG_FORMAT` | `json` | `pretty` for readable logs |
@@ -176,6 +176,26 @@ Under **Settings → Configuration as a file** you can export sources, schedules
 Assistant rules and the warning folders as TOML, and import such a file on another installation.
 Passwords and MQTT settings are not part of it. An import shows a preview first and then replaces
 everything; sources with the same name keep their history.
+
+## Only in the LAN
+
+easy-rustic needs no domain, no certificate and no access from the internet. The page loads nothing
+from outside (scripts and font are in the image), the login is checked locally, and Home Assistant is
+reached over MQTT in your network. Only the storage target is wherever you put it: an S3 provider, a
+`rest:` server, an S3 server in the LAN or a local path.
+
+Without Traefik, drop the `labels` and the `proxy` network from [compose.yml](compose.yml), publish
+the port and set the address you open in the browser:
+
+```yaml
+    environment:
+      EASY_RUSTIC_PUBLIC_URL: http://192.168.1.10:8080   # the NAS's IP address
+    ports: ["8080:8080"]
+```
+
+Over plain `http://`, the session cookie is sent without `Secure`, since browsers would otherwise
+drop it and the login would start over and over. Password and cookie then travel unencrypted through
+your network; that is fine in a home network you trust, not on a shared or guest network.
 
 ## Behind Traefik
 
