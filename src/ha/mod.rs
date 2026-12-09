@@ -143,18 +143,17 @@ pub fn problems(f: &Facts, r: &Rules) -> Vec<Reason> {
     if f.test {
         add("test", "Testmeldung aus easy-rustic".into());
     }
-    if r.no_backup {
-        if let Some(t) = f.stale_since
-            && f.now - t > i64::from(r.no_backup_hours) * 3600
-        {
-            add(
-                "no_backup",
-                format!(
-                    "Kein erfolgreiches Backup seit {} Stunden",
-                    (f.now - t) / 3600
-                ),
-            );
-        }
+    if r.no_backup
+        && let Some(t) = f.stale_since
+        && f.now - t > i64::from(r.no_backup_hours) * 3600
+    {
+        add(
+            "no_backup",
+            format!(
+                "Kein erfolgreiches Backup seit {} Stunden",
+                (f.now - t) / 3600
+            ),
+        );
     }
     if r.backup_failed && f.last_backup_failed {
         add(
