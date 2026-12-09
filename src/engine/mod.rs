@@ -1,20 +1,23 @@
 //! Backup engine abstraction, implemented in-process with rustic_core.
 //! Repositories stay restic-compatible, so plain restic can always restore.
-//! Methods for restore, forget/prune and check are added with the milestones
-//! that use them.
 
 mod error;
 mod rustic;
 mod types;
 
-use std::path::PathBuf;
+use std::{
+    io::Write,
+    path::{Path, PathBuf},
+};
 
 use anyhow::Result;
 use async_trait::async_trait;
 
 pub use error::{EngineError, ErrorKind};
 pub use rustic::RusticEngine;
-pub use types::{BackupSummary, Progress, RepoStats, Snapshot, protected_bytes};
+pub use types::{
+    BackupSummary, Entry, Progress, RepoStats, RestoreSummary, Retention, Snapshot, protected_bytes,
+};
 
 /// Shown in Home Assistant as the device model.
 pub const RUSTIC_VERSION: &str = "rustic_core 0.14";
@@ -48,4 +51,34 @@ pub trait BackupEngine: Send + Sync {
     async fn backup(&self, src: &BackupSource, progress: &ProgressTx) -> Result<BackupSummary>;
     async fn snapshots(&self) -> Result<Vec<Snapshot>>;
     async fn stats(&self) -> Result<RepoStats>;
+    /// Direct children of a folder in a snapshot.
+    async fn list(&self, snapshot: &str, path: &str) -> Result<Vec<Entry>>;
+    /// Every file and folder of a snapshot, for the search.
+    async fn walk(&self, snapshot: &str) -> Result<Vec<Entry>>;
+    /// Restore `paths` below `dest`, keeping their path inside the snapshot.
+    async fn restore(
+        &self,
+        snapshot: &str,
+        paths: &[String],
+        dest: &Path,
+        progress: &ProgressTx,
+    ) -> Result<RestoreSummary>;
+    /// Write one file, or a folder as ZIP, to `w`. Blocks; call from a
+    /// blocking thread.
+    fn download(
+        &self,
+        snapshot: &str,
+        path: &str,
+        zip: bool,
+        w: Box<dyn Write + Send>,
+    ) -> Result<()>;
+    /// Snapshots the retention would remove, grouped per backed-up path.
+    async fn forget_plan(&self, keep: Retention) -> Result<Vec<String>>;
+    async fn delete_snapshots(&self, ids: &[String]) -> Result<()>;
+    /// Bytes a prune would free if `without` were deleted too.
+    async fn prune_estimate(&self, without: &[String]) -> Result<u64>;
+    /// Removes unused data; returns the bytes freed.
+    async fn prune(&self) -> Result<u64>;
+    /// Structure check without reading the data.
+    async fn check(&self) -> Result<()>;
 }

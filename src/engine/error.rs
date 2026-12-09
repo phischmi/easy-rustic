@@ -12,6 +12,8 @@ pub enum ErrorKind {
     AccessDenied,
     StorageFull,
     BadConfig,
+    /// The repository check found errors.
+    Damaged,
     Other,
 }
 
@@ -89,6 +91,10 @@ impl EngineError {
             ErrorKind::BadConfig => (
                 "Die Adresse des Speicherziels ist ungültig.",
                 "Prüfe RUSTIC_REPOSITORY, z. B. s3:https://s3.example.com/bucket/pfad.",
+            ),
+            ErrorKind::Damaged => (
+                "Die Prüfung hat Fehler im Speicherziel gefunden.",
+                "Die Details nennen sie. Sichere sofort neu und prüfe das Speicherziel mit restic check.",
             ),
             ErrorKind::Other => (
                 "rustic hat einen Fehler gemeldet.",

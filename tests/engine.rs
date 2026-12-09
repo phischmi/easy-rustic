@@ -10,7 +10,9 @@ use std::{path::Path, time::Duration};
 use easy_rustic::{
     config::{RusticConfig, Secret},
     db::{self, jobs},
-    engine::{BackupEngine, BackupSource, EngineError, ErrorKind, RepoState, RusticEngine},
+    engine::{
+        BackupEngine, BackupSource, EngineError, ErrorKind, RepoState, Retention, RusticEngine,
+    },
     queue::Queue,
 };
 
@@ -101,15 +103,101 @@ async fn exercise(repo: &str) {
         assert_eq!(std::fs::read(back.join("a.txt")).unwrap(), b"hallo");
         assert!(!back.join("skip.tmp").exists());
     }
+
+    browse_restore_and_clean_up(&engine, tmp.path()).await;
 }
 
-#[tokio::test]
+/// M3: list, search index, restore, download, retention, prune, check.
+async fn browse_restore_and_clean_up(engine: &RusticEngine, tmp: &Path) {
+    let snaps = engine.snapshots().await.unwrap();
+    let snap = &snaps.iter().max_by_key(|s| s.time).unwrap().id;
+    let base = snaps[0].paths[0].clone();
+
+    let names: Vec<String> = engine
+        .list(snap, &base)
+        .await
+        .unwrap()
+        .iter()
+        .map(|e| e.name().to_string())
+        .collect();
+    assert_eq!(names, ["a.txt", "sub"]);
+    let all = engine.walk(snap).await.unwrap();
+    let big = all
+        .iter()
+        .find(|e| e.path == format!("{base}/sub/b.bin"))
+        .expect("walk finds nested file");
+    assert_eq!(big.size, 2_000_000);
+    assert!(!big.is_dir && big.mtime.is_some());
+
+    let dest = tmp.join("restore");
+    let (tx, _rx) = tokio::sync::watch::channel(None);
+    let paths = [format!("{base}/a.txt"), format!("{base}/sub")];
+    let r = engine.restore(snap, &paths, &dest, &tx).await.unwrap();
+    assert_eq!(r.files, 2);
+    let back = dest.join(base.trim_start_matches('/'));
+    assert_eq!(std::fs::read(back.join("a.txt")).unwrap(), b"hallo");
+    assert_eq!(
+        std::fs::metadata(back.join("sub/b.bin")).unwrap().len(),
+        2_000_000
+    );
+
+    let file = download(engine, snap, &format!("{base}/a.txt"), false).await;
+    assert_eq!(file, b"hallo");
+    let zip = download(engine, snap, &base, true).await;
+    let mut z = zip::ZipArchive::new(std::io::Cursor::new(zip)).unwrap();
+    let root = base.rsplit('/').next().unwrap();
+    let mut b = z.by_name(&format!("{root}/sub/b.bin")).unwrap();
+    let mut data = Vec::new();
+    std::io::Read::read_to_end(&mut b, &mut data).unwrap();
+    assert_eq!(data.len(), 2_000_000);
+    drop(b);
+
+    // Both snapshots are from today: one daily state keeps the newer one.
+    let keep = Retention {
+        daily: 1,
+        ..Default::default()
+    };
+    let gone = engine.forget_plan(keep).await.unwrap();
+    assert_eq!(gone.len(), 1);
+    assert!(
+        engine
+            .forget_plan(Retention::default())
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    // Same data in both: dropping one frees nothing.
+    assert_eq!(engine.prune_estimate(&gone).await.unwrap(), 0);
+    engine.delete_snapshots(&gone).await.unwrap();
+    assert_eq!(engine.snapshots().await.unwrap().len(), 1);
+    engine.prune().await.unwrap();
+    engine.check().await.unwrap();
+}
+
+async fn download(engine: &RusticEngine, snap: &str, path: &str, zip: bool) -> Vec<u8> {
+    let buf = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    struct W(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+    impl std::io::Write for W {
+        fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(b);
+            Ok(b.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let w = Box::new(W(buf.clone()));
+    tokio::task::block_in_place(|| engine.download(snap, path, zip, w)).unwrap();
+    std::mem::take(&mut *buf.lock().unwrap())
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn local_repository() {
     let tmp = tempfile::tempdir().unwrap();
     exercise(&tmp.path().join("repo").display().to_string()).await;
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread")]
 async fn s3_repository() {
     let Ok(repo) = std::env::var("EASY_RUSTIC_TEST_S3_REPOSITORY") else {
         eprintln!("EASY_RUSTIC_TEST_S3_REPOSITORY not set, skipping");

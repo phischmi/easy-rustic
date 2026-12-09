@@ -41,6 +41,47 @@ pub struct Snapshot {
     pub total_bytes_processed: Option<u64>,
 }
 
+/// A file or folder inside a snapshot.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Entry {
+    /// Absolute path inside the snapshot, e.g. `/sources/volume1/Fotos/a.jpg`.
+    pub path: String,
+    pub is_dir: bool,
+    pub size: u64,
+    /// Unix seconds.
+    pub mtime: Option<i64>,
+}
+
+impl Entry {
+    pub fn name(&self) -> &str {
+        self.path.rsplit('/').next().unwrap_or(&self.path)
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct RestoreSummary {
+    pub files: u64,
+    pub bytes: u64,
+}
+
+/// How many daily, weekly, monthly and yearly states to keep.
+#[derive(Debug, Clone, Copy, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Retention {
+    pub daily: u32,
+    pub weekly: u32,
+    pub monthly: u32,
+    pub yearly: u32,
+}
+
+impl Retention {
+    pub fn command(&self) -> String {
+        format!(
+            "restic forget --keep-daily {} --keep-weekly {} --keep-monthly {} --keep-yearly {} --prune",
+            self.daily, self.weekly, self.monthly, self.yearly
+        )
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct RepoStats {
     /// Bytes as stored (compressed, encrypted).
