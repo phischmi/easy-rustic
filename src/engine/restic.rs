@@ -20,6 +20,9 @@ use crate::config::ResticConfig;
 
 /// Read-only calls should never take this long.
 const QUICK_TIMEOUT: Duration = Duration::from_secs(10 * 60);
+/// restic retries an unreachable backend for many minutes; the repository
+/// check gives up sooner so the UI can say what is wrong.
+const STATUS_TIMEOUT: Duration = Duration::from_secs(2 * 60);
 
 pub struct ResticCli {
     cfg: ResticConfig,
@@ -51,10 +54,10 @@ impl ResticCli {
     }
 
     /// Run to completion and return stdout; a non-zero exit is an `EngineError`.
-    async fn output(&self, args: &[&str]) -> Result<Vec<u8>> {
+    async fn output(&self, args: &[&str], limit: Duration) -> Result<Vec<u8>> {
         let fut = self.command(args).output();
-        let out = match tokio::time::timeout(QUICK_TIMEOUT, fut).await {
-            Err(_) => anyhow::bail!("restic {} did not finish in time", args[0]),
+        let out = match tokio::time::timeout(limit, fut).await {
+            Err(_) => return Err(EngineError::timed_out(args[0], limit).into()),
             Ok(Err(e)) if e.kind() == std::io::ErrorKind::NotFound => {
                 return Err(EngineError::not_installed(&e).into());
             }
@@ -71,7 +74,10 @@ impl ResticCli {
 #[async_trait]
 impl BackupEngine for ResticCli {
     async fn status(&self) -> RepoState {
-        match self.output(&["cat", "config", "--json"]).await {
+        match self
+            .output(&["cat", "config", "--json"], STATUS_TIMEOUT)
+            .await
+        {
             Ok(_) => RepoState::Ready,
             Err(e) => match e.downcast::<EngineError>() {
                 Ok(e) if e.kind == ErrorKind::RepoMissing => RepoState::Missing,
@@ -87,7 +93,7 @@ impl BackupEngine for ResticCli {
     }
 
     async fn init(&self) -> Result<()> {
-        self.output(&["init", "--json"]).await?;
+        self.output(&["init", "--json"], QUICK_TIMEOUT).await?;
         Ok(())
     }
 
@@ -136,13 +142,13 @@ impl BackupEngine for ResticCli {
     }
 
     async fn snapshots(&self) -> Result<Vec<Snapshot>> {
-        let out = self.output(&["snapshots", "--json"]).await?;
+        let out = self.output(&["snapshots", "--json"], QUICK_TIMEOUT).await?;
         serde_json::from_slice(&out).context("parsing restic snapshots")
     }
 
     async fn stats(&self) -> Result<RepoStats> {
         let out = self
-            .output(&["stats", "--json", "--mode", "raw-data"])
+            .output(&["stats", "--json", "--mode", "raw-data"], QUICK_TIMEOUT)
             .await?;
         serde_json::from_slice(&out).context("parsing restic stats")
     }

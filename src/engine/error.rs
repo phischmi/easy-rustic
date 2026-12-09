@@ -46,6 +46,19 @@ impl EngineError {
         }
     }
 
+    /// restic did not answer in time; almost always a backend that does not respond.
+    pub fn timed_out(command: &str, after: std::time::Duration) -> Self {
+        Self {
+            kind: ErrorKind::Unreachable,
+            exit_code: None,
+            message: format!(
+                "restic {command} gave no answer within {} s",
+                after.as_secs()
+            ),
+            stderr: String::new(),
+        }
+    }
+
     /// Problem and next step in plain German.
     pub fn friendly(&self) -> String {
         let (problem, next) = match self.kind {
