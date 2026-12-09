@@ -1,20 +1,21 @@
 {% extends "base.html" %}
-{% block title %}Datei zurückholen{% endblock %}
+{% block title %}{{ layout.t.nav_restore }}{% endblock %}
 {% block content %}
+{% let t = layout.t %}
 <header class="page-head">
   <div>
-    <h1>Datei zurückholen</h1>
-    <p class="muted">Wähle einen Zeitpunkt, such die Datei und hol sie dir zurück. Deine aktuellen Daten bleiben unangetastet.</p>
+    <h1>{{ t.nav_restore }}</h1>
+    <p class="muted">{{ t.rs_intro }}</p>
   </div>
 </header>
 
 {% if let Some(n) = started %}
-<p class="notice" role="status">{% if *n == 1 %}Der Eintrag wird{% else %}{{ n }} Einträge werden{% endif %} zurückgeholt. Den Fortschritt siehst du in der <a href="/">Übersicht</a>, das Ergebnis im <a href="/verlauf">Verlauf</a>.</p>
+<p class="notice" role="status">{{ (t.rs_started)(n.clone()) }} {{ t.rs_started_where|safe }}</p>
 {% endif %}
 
 <section class="stack-s">
-  <span class="step">1 · Zeitpunkt wählen</span>
-  <nav class="points" aria-label="Zeitpunkte">
+  <span class="step">1 · {{ t.rs_step_point }}</span>
+  <nav class="points" aria-label="{{ t.rs_points }}">
     {% for p in points %}
     <a class="point{% if p.current %} current{% endif %}" href="{{ p.url }}" {% if p.current %}aria-current="true"{% endif %}><strong>{{ p.day }}</strong><span>{{ p.sub }}</span></a>
     {% endfor %}
@@ -24,36 +25,36 @@
 <div class="row restore-row">
   <section class="card files-card">
     <div class="files-head">
-      <span class="step">2 · Datei finden – Stand {{ picked }}</span>
+      <span class="step">2 · {{ t.rs_step_find }} – {{ t.rs_state }} {{ picked }}</span>
       <form class="search" role="search" hx-get="/zurueckholen/liste" hx-target="#files" hx-swap="outerHTML" hx-trigger="input changed delay:300ms from:input, submit">
         <input type="hidden" name="stand" value="{{ stand }}">
         <input type="hidden" name="pfad" value="{{ pfad }}">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
-        <input type="search" name="q" value="{{ query }}" placeholder="Dateiname suchen, z. B. rechnung" aria-label="Dateien durchsuchen" autocomplete="off">
+        <input type="search" name="q" value="{{ query }}" placeholder="{{ t.rs_search_placeholder }}" aria-label="{{ t.rs_search }}" autocomplete="off">
       </form>
     </div>
     {{ files_html|safe }}
   </section>
 
   <aside class="card restore-aside">
-    <span class="step">3 · Zurückholen</span>
+    <span class="step">3 · {{ t.rs_restore }}</span>
     <div class="stack-xs">
-      <strong class="big" id="sel-count" data-none="Nichts ausgewählt">Nichts ausgewählt</strong>
-      <span class="muted small" id="sel-size">Stand {{ picked }}</span>
+      <strong class="big" id="sel-count" data-none="{{ t.rs_nothing }}" data-one="{{ (t.rs_entries)(1) }}" data-many="{{ (t.rs_entries)(99999) }}">{{ t.rs_nothing }}</strong>
+      <span class="muted small" id="sel-size" data-and="{{ t.rs_and }}" data-one="{{ (t.rs_folders)(1) }}" data-many="{{ (t.rs_folders)(99999) }}">{{ t.rs_state }} {{ picked }}</span>
     </div>
     <fieldset class="targets">
-      <legend>Wohin?</legend>
+      <legend>{{ t.rs_where }}</legend>
       <label class="target selected">
         <input type="radio" name="ziel" value="restore" checked form="restore-form">
-        <span><strong>In den Restore-Ordner</strong><span class="small">{{ restore_dir }}/&lt;Datum&gt; · empfohlen</span></span>
+        <span><strong>{{ t.rs_to_dir }}</strong><span class="small">{{ restore_dir }}/&lt;{{ t.rs_date }}&gt; · {{ t.rs_recommended }}</span></span>
       </label>
       <label class="target disabled">
         <input type="radio" name="ziel" value="original" disabled>
-        <span><strong>An den Originalort</strong><span class="small muted">kommt später</span></span>
+        <span><strong>{{ t.rs_to_original }}</strong><span class="small muted">{{ t.rs_later }}</span></span>
       </label>
     </fieldset>
-    <button class="primary" type="submit" form="restore-form" id="restore-btn" disabled>Zurückholen</button>
-    {% if let Some(z) = zip %}<a class="card-link center" href="{{ z }}">Ganzen Ordner herunterladen (.zip)</a>{% endif %}
+    <button class="primary" type="submit" form="restore-form" id="restore-btn" data-none="{{ t.rs_restore }}" data-one="{{ (t.rs_restore_n)(1) }}" data-many="{{ (t.rs_restore_n)(99999) }}" disabled>{{ t.rs_restore }}</button>
+    {% if let Some(z) = zip %}<a class="card-link center" href="{{ z }}">{{ t.rs_zip }}</a>{% endif %}
   </aside>
 </div>
 {% endblock %}

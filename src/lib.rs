@@ -5,6 +5,7 @@ pub mod db;
 pub mod engine;
 pub mod error;
 pub mod ha;
+pub mod i18n;
 pub mod queue;
 pub mod rollover;
 pub mod scheduler;

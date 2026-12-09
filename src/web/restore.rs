@@ -23,6 +23,7 @@ use crate::{
     db::{self, snapshots},
     engine::{EngineError, Entry, Retention, Snapshot},
     error::{AppError, AppResult},
+    i18n::{Msg, Tr, t},
     queue::RestoreRequest,
 };
 
@@ -62,20 +63,20 @@ fn points(snaps: Vec<Snapshot>, keep: Retention, now: i64) -> Vec<Point> {
                 seen.push(s.paths.clone());
                 fresh
             });
-            let t = list[0].time;
-            let age_days = (now - t) / 86_400;
+            let at = list[0].time;
+            let age_days = (now - at) / 86_400;
             let sub = if age_days < i64::from(keep.daily.max(1)) {
-                fmt::clock(t)
+                fmt::clock(at)
             } else if age_days < i64::from(keep.daily) + 7 * i64::from(keep.weekly) {
-                "Wochenstand".into()
+                t().pt_week.into()
             } else if age_days < 366 {
-                "Monatsstand".into()
+                t().pt_month.into()
             } else {
-                "Jahresstand".into()
+                t().pt_year.into()
             };
             Point {
                 key,
-                day: fmt::day(t, now),
+                day: fmt::day(at, now),
                 sub,
                 snaps: list,
             }
@@ -87,12 +88,12 @@ fn points(snaps: Vec<Snapshot>, keep: Retention, now: i64) -> Vec<Point> {
 // File lists, built in the background the first time a snapshot is opened
 
 /// Snapshots whose file list is being built; `Some` holds an error.
-static INDEXING: LazyLock<Mutex<HashMap<String, Option<String>>>> = LazyLock::new(Mutex::default);
+static INDEXING: LazyLock<Mutex<HashMap<String, Option<Msg>>>> = LazyLock::new(Mutex::default);
 
 enum Index {
     Ready,
     Building,
-    Failed(String),
+    Failed(Msg),
 }
 
 async fn ensure_index(s: &AppState, snap: &str) -> AppResult<Index> {
@@ -123,11 +124,13 @@ async fn ensure_index(s: &AppState, snap: &str) -> AppResult<Index> {
             }
             Err(e) => {
                 tracing::warn!(snapshot = %id, error = ?e, "building file list failed");
-                let text = match e.downcast_ref::<EngineError>() {
-                    Some(e) => e.friendly(),
-                    None => format!("Die Dateiliste ließ sich nicht laden: {e:#}"),
+                let msg = match e.downcast_ref::<EngineError>() {
+                    Some(e) => Msg::Engine { kind: e.kind },
+                    None => Msg::ListFailed {
+                        error: format!("{e:#}"),
+                    },
                 };
-                map.insert(id, Some(text));
+                map.insert(id, Some(msg));
             }
         }
     });
@@ -160,6 +163,7 @@ pub struct Crumb {
 #[derive(Template)]
 #[template(path = "_files.html")]
 pub struct Listing {
+    pub t: &'static Tr,
     pub stand: String,
     pub pfad: String,
     pub rows: Vec<Row>,
@@ -242,7 +246,7 @@ fn row(stand: &str, snap: &str, e: &Entry, root_label: &str, root: &str, now: i6
         tone,
         date: e.mtime.map(|t| fmt::date(t, now)).unwrap_or_default(),
         size: if e.is_dir {
-            "Ordner".into()
+            t().folder.into()
         } else {
             fmt::bytes(e.size)
         },
@@ -259,11 +263,12 @@ async fn listing(s: &AppState, point: &Point, pfad: &str, q: &str) -> AppResult<
         names.get(&p).cloned().unwrap_or(p)
     };
     let mut out = Listing {
+        t: t(),
         stand: point.key.clone(),
         pfad: pfad.to_string(),
         rows: vec![],
         crumbs: vec![Crumb {
-            name: "Alle Quellen".into(),
+            name: t().rs_all_sources.into(),
             url: url(&point.key, ""),
         }],
         loading: false,
@@ -295,7 +300,7 @@ async fn listing(s: &AppState, point: &Point, pfad: &str, q: &str) -> AppResult<
         match found {
             Some(sn) => vec![sn],
             None => {
-                out.error = Some("Diesen Ordner gibt es in diesem Stand nicht.".into());
+                out.error = Some(t().rs_no_folder.into());
                 return Ok(out);
             }
         }
@@ -313,7 +318,9 @@ async fn listing(s: &AppState, point: &Point, pfad: &str, q: &str) -> AppResult<
             let mut r = row(&point.key, &sn.id, &e, "", "", now);
             r.label = label(sn);
             r.folder.clear();
-            r.size = sn.total_bytes_processed.map_or("Quelle".into(), fmt::bytes);
+            r.size = sn
+                .total_bytes_processed
+                .map_or(t().rs_source.into(), fmt::bytes);
             out.rows.push(r);
         }
         return Ok(out);
@@ -327,7 +334,7 @@ async fn listing(s: &AppState, point: &Point, pfad: &str, q: &str) -> AppResult<
                 continue;
             }
             Index::Failed(e) => {
-                out.error = Some(e);
+                out.error = Some((t().msg)(&e));
                 continue;
             }
         }
@@ -374,6 +381,10 @@ async fn listing(s: &AppState, point: &Point, pfad: &str, q: &str) -> AppResult<
         }
     }
     Ok(out)
+}
+
+fn file_name(p: &str) -> &str {
+    p.rsplit('/').next().unwrap_or(p)
 }
 
 // ---------------------------------------------------------------------------
@@ -513,8 +524,9 @@ async fn start(
     let total: usize = by_snap.values().map(Vec::len).sum();
     for (snapshot, paths) in by_snap {
         let label = match paths.as_slice() {
-            [one] => format!("„{}“", one.rsplit('/').next().unwrap_or(one)),
-            many => format!("{} Einträge", many.len()),
+            [one] => file_name(one).to_string(),
+            [first, rest @ ..] => format!("{} +{}", file_name(first), rest.len()),
+            [] => continue,
         };
         let req = RestoreRequest {
             snapshot,

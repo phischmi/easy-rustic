@@ -302,3 +302,62 @@ async fn bandwidth_limit_is_validated() {
     assert!(page.contains("placeholder=\"unbegrenzt\""));
     assert!(!page.contains("value=\"20\""));
 }
+
+#[tokio::test]
+async fn pages_are_english_on_request() {
+    let (app, _t) = app().await;
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::get("/login")
+                .header(header::ACCEPT_LANGUAGE, "en-US,en;q=0.9")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert!(body(resp).await.contains(r#"<html lang="en""#));
+
+    let session = login(&app).await;
+    let resp = app
+        .clone()
+        .oneshot(authed_form("/sprache", "lang=en", &session))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::SEE_OTHER);
+    let lang = resp.headers()[header::SET_COOKIE].to_str().unwrap();
+    assert!(lang.starts_with("lang=en;"));
+    let c = format!("{session}; lang=en");
+
+    let words = [" und ", " der ", " die ", " das ", "Quelle", "Speicher"];
+    for p in [
+        "/",
+        "/quellen",
+        "/quellen/neu",
+        "/quellen/ordner",
+        "/einstellungen",
+        "/home-assistant",
+        "/verlauf",
+        "/fragmente/speicher",
+        "/zurueckholen",
+        "/aufbewahrung",
+    ] {
+        let resp = app.clone().oneshot(get(p, &c)).await.unwrap();
+        assert_eq!(resp.status(), StatusCode::OK, "{p}");
+        let html = body(resp).await;
+        // Language names in the switcher are the only German allowed.
+        let html = html.replace("Deutsch", "");
+        assert!(
+            !html.contains(['ä', 'ö', 'ü', 'ß']),
+            "{p}: umlaut in {html}"
+        );
+        let text = html
+            .split('<')
+            .filter_map(|s| s.split_once('>').map(|(_, t)| t))
+            .collect::<Vec<_>>()
+            .join(" ");
+        for w in words {
+            assert!(!text.contains(w), "{p}: {w:?} in {text}");
+        }
+    }
+}

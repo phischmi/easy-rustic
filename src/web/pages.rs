@@ -22,6 +22,7 @@ use crate::{
     db::{self, jobs},
     engine::RepoState,
     error::AppResult,
+    i18n::{Lang, Tr, t},
     queue::Live,
 };
 
@@ -37,6 +38,8 @@ pub fn routes() -> Router<AppState> {
 
 /// Frame around every page: navigation and storage summary.
 pub struct Layout {
+    pub t: &'static Tr,
+    pub lang: Lang,
     pub app: &'static str,
     pub theme: Theme,
     pub nav: &'static str,
@@ -49,22 +52,18 @@ impl Layout {
     pub async fn new(s: &AppState, theme: Theme, nav: &'static str) -> AppResult<Self> {
         let stats = db::stats::latest(&s.db).await?;
         let quota = s.cfg.storage_quota_bytes;
+        let t = t();
         let (storage_pct, storage_text) = match (&stats, quota) {
             (Some(st), Some(q)) => (
                 Some(percent(st.stored_bytes as u64, q)),
-                format!(
-                    "{} von {} belegt",
-                    fmt::bytes(st.stored_bytes as u64),
-                    fmt::bytes(q)
-                ),
+                (t.used_of)(&fmt::bytes(st.stored_bytes as u64), &fmt::bytes(q)),
             ),
-            (Some(st), None) => (
-                None,
-                format!("{} belegt", fmt::bytes(st.stored_bytes as u64)),
-            ),
-            (None, _) => (None, "Noch keine Daten".into()),
+            (Some(st), None) => (None, (t.used)(&fmt::bytes(st.stored_bytes as u64))),
+            (None, _) => (None, t.no_data.into()),
         };
         Ok(Self {
+            t,
+            lang: crate::i18n::lang(),
             app: APP,
             theme,
             nav,
@@ -115,42 +114,37 @@ impl StatusView {
 
 async fn status_view(s: &AppState, live: &Live) -> AppResult<StatusView> {
     let now = db::now();
+    let t = t();
     if let Some(r) = &live.running {
         let title = match r.kind.as_str() {
-            jobs::KIND_BACKUP => format!("Backup läuft – {}", r.label),
-            jobs::KIND_INIT => "Speicherziel wird eingerichtet".into(),
-            jobs::KIND_RESTORE => format!("{} wird zurückgeholt", r.label),
-            jobs::KIND_CLEANUP => "Alte Stände werden aufgeräumt".into(),
-            jobs::KIND_ROLLOVER => "Speichergrenze wird geprüft".into(),
-            _ => "Kennzahlen werden aktualisiert".into(),
+            jobs::KIND_BACKUP => (t.st_backup_running)(&r.label),
+            jobs::KIND_INIT => t.st_init_running.into(),
+            jobs::KIND_RESTORE => (t.st_restore_running)(&r.label),
+            jobs::KIND_CLEANUP => t.st_cleanup_running.into(),
+            jobs::KIND_ROLLOVER => t.st_rollover_running.into(),
+            _ => t.st_refresh_running.into(),
         };
-        let mut v = StatusView::new("running", title, "Wird vorbereitet …");
-        let verb = if r.kind == jobs::KIND_RESTORE {
-            "zurückgeholt"
-        } else {
-            "geprüft"
-        };
+        let mut v = StatusView::new("running", title, t.st_preparing);
+        let restoring = r.kind == jobs::KIND_RESTORE;
         if let Some(p) = &r.progress {
             let elapsed = (now - r.started_at).max(1) as u64;
             let speed = p.bytes_done / elapsed;
             if p.total_bytes == 0 {
                 v.progress = Some(0);
-                v.text = format!(
-                    "Umfang wird ermittelt … · {} {verb}",
-                    fmt::bytes(p.bytes_done)
-                );
+                v.text = (t.st_measuring)(&fmt::bytes(p.bytes_done), restoring);
             } else {
                 let pct = (p.fraction() * 100.0).floor() as u8;
                 v.progress = Some(pct);
-                v.text = format!(
-                    "{pct} % · {} von {} {verb} · {}/s",
-                    fmt::bytes(p.bytes_done),
-                    fmt::bytes(p.total_bytes),
-                    fmt::bytes(speed),
+                v.text = (t.st_progress)(
+                    pct,
+                    &fmt::bytes(p.bytes_done),
+                    &fmt::bytes(p.total_bytes),
+                    &fmt::bytes(speed),
+                    restoring,
                 );
                 if speed > 0 && elapsed >= 10 {
                     let rem = p.total_bytes.saturating_sub(p.bytes_done) / speed;
-                    v.eta = format!("noch ca. {}", fmt::duration(rem.max(60)));
+                    v.eta = (t.st_eta)(&fmt::duration(rem.max(60)));
                 }
             }
         } else if r.kind == jobs::KIND_BACKUP {
@@ -158,28 +152,21 @@ async fn status_view(s: &AppState, live: &Live) -> AppResult<StatusView> {
         }
         let queued = jobs::queued_count(&s.db).await?;
         if queued > 0 {
-            v.text.push_str(&format!(" · danach noch {queued} weitere"));
+            v.text.push_str(&(t.st_queued)(queued));
         }
         return Ok(v);
     }
 
     match s.queue.repo_state() {
         RepoState::Missing => {
-            let mut v = StatusView::new(
-                "info",
-                "Speicherziel einrichten",
-                format!(
-                    "Am Speicherziel ({}) gibt es noch kein Backup-Repository. Lege es einmalig an; danach kannst du sichern.",
-                    s.cfg.target_name
-                ),
-            );
-            v.action = Some(("Speicherziel einrichten", "/repo/init"));
+            let mut v = StatusView::new("info", t.st_setup, (t.st_setup_text)(&s.cfg.target_name));
+            v.action = Some((t.st_setup, "/repo/init"));
             return Ok(v);
         }
         RepoState::Error(e) => {
-            let mut v = StatusView::new("error", "Speicherziel nicht erreichbar", e.friendly());
+            let mut v = StatusView::new("error", t.st_unreachable, e.friendly());
             v.details = Some(e.message);
-            v.action = Some(("Erneut versuchen", "/backup"));
+            v.action = Some((t.retry, "/backup"));
             return Ok(v);
         }
         RepoState::Unknown | RepoState::Ready => {}
@@ -191,47 +178,45 @@ async fn status_view(s: &AppState, live: &Live) -> AppResult<StatusView> {
         if sources.is_empty() {
             return Ok(StatusView::new(
                 "info",
-                "Noch nichts zum Sichern",
-                "Lege unter „Was wird gesichert?“ fest, welche Ordner gesichert werden.",
+                t.st_no_sources,
+                t.st_no_sources_text,
             ));
         }
-        return Ok(StatusView::new(
-            "info",
-            "Noch kein Backup vorhanden",
-            "Starte das erste Backup mit „Jetzt sichern“. Es dauert beim ersten Mal am längsten.",
-        ));
+        return Ok(StatusView::new("info", t.st_no_backup, t.st_no_backup_text));
     };
 
     if let Some(last) = jobs::failing(&s.db).await?.into_iter().next() {
         let ok = jobs::last_ok(&s.db, jobs::KIND_BACKUP).await?;
         let since = match ok.and_then(|j| j.finished_at) {
-            Some(t) => format!(" Letztes erfolgreiches Backup: {}.", fmt::ago(t, now)),
-            None => " Es gibt noch kein erfolgreiches Backup.".into(),
+            Some(at) => (t.st_last_ok)(&fmt::ago(at, now)),
+            None => t.st_no_ok_yet.into(),
         };
+        let error = last.error.as_deref().map(jobs::text).unwrap_or_default();
         let mut v = StatusView::new(
             "error",
-            format!("Backup von „{}“ fehlgeschlagen", last.label),
-            format!("{}{since}", last.error.clone().unwrap_or_default()),
+            (t.st_failed)(&last.label),
+            format!("{error} {since}"),
         );
         v.details = last.stderr.clone().filter(|s| !s.is_empty());
-        v.action = Some(("Erneut versuchen", "/backup"));
+        v.action = Some((t.retry, "/backup"));
         return Ok(v);
     }
 
     let at = last.finished_at.unwrap_or(last.queued_at);
-    let mut parts = vec![format!("Letztes Backup {}", fmt::when_lower(at, now))];
+    let mut parts = vec![(t.st_last_backup)(&fmt::when_lower(at, now))];
     if let Some(d) = last.duration_secs() {
         parts.push(fmt::duration(d as u64));
     }
     if let Some(a) = last.data_added {
-        parts.push(format!("{} neue Daten", fmt::bytes(a as u64)));
+        parts.push((t.new_data)(&fmt::bytes(a as u64)));
     }
-    Ok(StatusView::new("ok", "Alles gesichert", parts.join(" · ")))
+    Ok(StatusView::new("ok", t.st_all_safe, parts.join(" · ")))
 }
 
 #[derive(Template)]
 #[template(path = "_status.html")]
 struct StatusCard {
+    t: &'static Tr,
     status: StatusView,
 }
 
@@ -265,21 +250,19 @@ async fn details_view(s: &AppState) -> AppResult<Details> {
     let history = db::stats::stored_since(&s.db, now - 30 * 86_400).await?;
     let quota = s.cfg.storage_quota_bytes;
     let dash = || "–".to_string();
+    let t = t();
 
     let protected = Metric {
-        label: "Gesicherte Daten",
+        label: t.m_protected,
         value: stats
             .as_ref()
             .map_or_else(dash, |st| fmt::bytes(st.protected_bytes as u64)),
-        sub: match sources {
-            1 => "in 1 Quelle".into(),
-            n => format!("in {n} Quellen"),
-        },
+        sub: (t.m_in_sources)(sources),
         tone: "",
     };
     let storage = match (&stats, quota) {
         (Some(st), Some(q)) => Metric {
-            label: "Speicher belegt",
+            label: t.storage_used,
             value: format!("{} %", percent(st.stored_bytes as u64, q)),
             sub: forecast(&history, q),
             tone: if percent(st.stored_bytes as u64, q) >= 80 {
@@ -289,36 +272,33 @@ async fn details_view(s: &AppState) -> AppResult<Details> {
             },
         },
         (Some(st), None) => Metric {
-            label: "Speicher belegt",
+            label: t.storage_used,
             value: fmt::bytes(st.stored_bytes as u64),
-            sub: format!(
-                "Kein Kontingent eingestellt ({}STORAGE_QUOTA_GB)",
-                crate::config::env_prefix()
-            ),
+            sub: (t.m_no_quota)(&format!("{}STORAGE_QUOTA_GB", crate::config::env_prefix())),
             tone: "",
         },
         (None, _) => Metric {
-            label: "Speicher belegt",
+            label: t.storage_used,
             value: dash(),
-            sub: "noch keine Daten".into(),
+            sub: t.m_no_data.into(),
             tone: "",
         },
     };
     let points = Metric {
-        label: "Wiederherstellungspunkte",
+        label: t.m_points,
         value: stats
             .as_ref()
             .map_or_else(dash, |st| fmt::int(st.snapshot_count as u64)),
         sub: match stats.as_ref().and_then(|st| st.oldest_snapshot) {
-            Some(t) => format!("ältester vom {}", fmt::date(t, now)),
-            None => "noch keine".into(),
+            Some(at) => (t.m_oldest)(&fmt::date(at, now)),
+            None => t.m_none_yet.into(),
         },
         tone: "",
     };
     let restore_test = Metric {
-        label: "Letzter Restore-Test",
-        value: "Noch nie".into(),
-        sub: "automatische Tests folgen".into(),
+        label: t.m_restore_test,
+        value: t.never.into(),
+        sub: t.m_tests_later.into(),
         tone: "muted",
     };
 
@@ -333,7 +313,7 @@ async fn details_view(s: &AppState) -> AppResult<Details> {
                 .unwrap_or_default(),
             size: match (j.status.as_str(), j.data_added) {
                 ("ok", Some(a)) => format!("+{}", fmt::bytes(a as u64)),
-                ("failed", _) => "fehlgeschlagen".into(),
+                ("failed", _) => t.failed.into(),
                 _ => String::new(),
             },
             tone: if j.status == "ok" { "ok" } else { "error" },
@@ -349,14 +329,15 @@ async fn details_view(s: &AppState) -> AppResult<Details> {
 
 /// Linear projection of the stored size over the last 30 days.
 pub fn forecast(history: &[(i64, i64)], quota: u64) -> String {
+    let t = t();
     let (Some(first), Some(last)) = (history.first(), history.last()) else {
-        return "Prognose ab 7 Tagen Verlauf".into();
+        return t.fc_needs_week.into();
     };
     if last.1 as u64 >= quota {
-        return "Kontingent ist ausgeschöpft".into();
+        return t.fc_exhausted.into();
     }
     if last.0 - first.0 < 7 * 86_400 {
-        return "Prognose ab 7 Tagen Verlauf".into();
+        return t.fc_needs_week.into();
     }
     let n = history.len() as f64;
     let mx = history.iter().map(|p| p.0 as f64).sum::<f64>() / n;
@@ -368,20 +349,20 @@ pub fn forecast(history: &[(i64, i64)], quota: u64) -> String {
     }
     let per_sec = if den > 0.0 { num / den } else { 0.0 };
     if per_sec <= 0.0 {
-        return "Speicherbedarf wächst derzeit nicht".into();
+        return t.fc_not_growing.into();
     }
     let months = (quota - last.1 as u64) as f64 / per_sec / (30.44 * 86_400.0);
     match months {
-        m if m >= 60.0 => "reicht noch über 5 Jahre".into(),
-        m if m < 1.0 => "reicht nur noch wenige Wochen".into(),
-        m if m < 1.5 => "reicht noch ca. 1 Monat".into(),
-        m => format!("reicht noch ca. {} Monate", m.round() as u64),
+        m if m >= 60.0 => t.fc_years.into(),
+        m if m < 1.0 => t.fc_weeks.into(),
+        m => (t.fc_months)(m.round() as u64),
     }
 }
 
 #[derive(Template)]
 #[template(path = "_details.html")]
 struct DetailsFragment {
+    t: &'static Tr,
     details: Details,
 }
 
@@ -414,6 +395,7 @@ async fn overview(State(s): State<AppState>, theme: Theme) -> AppResult<Response
 
 async fn details(State(s): State<AppState>) -> AppResult<Response> {
     let html = DetailsFragment {
+        t: t(),
         details: details_view(&s).await?,
     }
     .render()?;
@@ -422,23 +404,30 @@ async fn details(State(s): State<AppState>) -> AppResult<Response> {
 
 /// Live status: a `status` event with the card's HTML whenever the running
 /// job changes (at most once a second), and `done` when a job finished.
-async fn events(State(s): State<AppState>) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
+async fn events(
+    State(s): State<AppState>,
+    lang: Lang,
+) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
     let rx = s.queue.subscribe();
     let finished = rx.borrow().finished;
     let stream = stream::unfold(
         (s, rx, finished, true),
-        |(s, mut rx, mut finished, first)| async move {
+        move |(s, mut rx, mut finished, first)| async move {
             if !first {
                 tokio::time::sleep(Duration::from_secs(1)).await;
                 rx.changed().await.ok()?;
             }
             let live = rx.borrow_and_update().clone();
             let mut events = Vec::new();
-            match status_view(&s, &live).await {
-                Ok(v) => match (StatusCard { status: v }).render() {
-                    Ok(html) => events.push(Ok(Event::default().event("status").data(html))),
-                    Err(e) => tracing::error!(error = ?e, "rendering status"),
-                },
+            // The stream runs after the request, outside its language scope.
+            let card = lang
+                .scope(async {
+                    let status = status_view(&s, &live).await?;
+                    Ok::<_, anyhow::Error>(StatusCard { t: t(), status }.render()?)
+                })
+                .await;
+            match card {
+                Ok(html) => events.push(Ok(Event::default().event("status").data(html))),
                 Err(e) => tracing::error!(error = ?e, "status for SSE"),
             }
             if live.finished != finished {

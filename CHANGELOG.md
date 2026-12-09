@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.3
+
+- The UI is available in German and English: switch in the sidebar, otherwise the browser's language,
+  otherwise German. The choice is a cookie per browser.
+- New setting „Sprache in Home Assistant“ for entity names and problem texts (default German; part of
+  the configuration export). Entity ids do not change.
+- Job results and errors are stored language-neutral and shown in the reader's language; entries from
+  older versions stay as they were.
+- Another language is one file in `src/i18n/` (see README).
+
 ## 0.3.2
 
 - Bandwidth limit to the storage target (Mbit/s) in the settings, for S3 targets; part of the

@@ -1,12 +1,12 @@
 <div id="files" class="files"{% if loading %} hx-get="{{ self_url }}" hx-trigger="every 1s" hx-swap="outerHTML"{% endif %}>
-  <nav class="crumbs" aria-label="Ordnerpfad">
+  <nav class="crumbs" aria-label="{{ t.folder_path }}">
     {% for c in crumbs %}{% if !loop.first %}<span aria-hidden="true">/</span>{% endif %}{% if loop.last %}<span class="crumb-current">{{ c.name }}</span>{% else %}<a href="{{ c.url }}">{{ c.name }}</a>{% endif %}{% endfor %}
   </nav>
   {% if let Some(e) = error %}<p class="alert">{{ e }}</p>{% endif %}
   {% if loading %}
-  <p class="muted files-note">Die Dateiliste dieses Stands wird geladen … Beim ersten Öffnen kann das bei vielen Dateien eine Minute dauern.</p>
+  <p class="muted files-note">{{ t.rs_loading }}</p>
   {% else if rows.is_empty() && error.is_none() %}
-  <p class="muted files-note">{% if query.is_empty() %}Dieser Ordner ist leer.{% else %}Nichts gefunden für „{{ query }}“.{% endif %}</p>
+  <p class="muted files-note">{% if query.is_empty() %}{{ t.rs_folder_empty }}{% else %}{{ (t.rs_not_found)(query) }}{% endif %}</p>
   {% endif %}
   <form id="restore-form" method="post" action="/zurueckholen">
     <input type="hidden" name="stand" value="{{ stand }}">
@@ -14,7 +14,7 @@
     <ul class="file-list">
       {% for r in rows %}
       <li>
-        <input type="checkbox" name="auswahl" value="{{ r.value }}" data-bytes="{{ r.bytes }}" aria-label="{{ r.label }} auswählen">
+        <input type="checkbox" name="auswahl" value="{{ r.value }}" data-bytes="{{ r.bytes }}" aria-label="{{ r.label }}: {{ t.rs_select }}">
         {% if r.is_dir %}
         <span class="file-icon folder" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span>
         {% else %}
@@ -26,10 +26,10 @@
         </span>
         <span class="muted small file-date">{{ r.date }}</span>
         <span class="muted small file-size">{{ r.size }}</span>
-        <a class="file-dl" href="{{ r.download }}" aria-label="{{ r.label }} herunterladen" title="Herunterladen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></a>
+        <a class="file-dl" href="{{ r.download }}" aria-label="{{ r.label }}: {{ t.rs_download }}" title="{{ t.rs_download }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></a>
       </li>
       {% endfor %}
     </ul>
-    {% if truncated %}<p class="muted small files-note">Es gibt mehr Treffer; grenze die Suche weiter ein.</p>{% endif %}
+    {% if truncated %}<p class="muted small files-note">{{ t.rs_truncated }}</p>{% endif %}
   </form>
 </div>

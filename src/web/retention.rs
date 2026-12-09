@@ -18,6 +18,7 @@ use crate::{
     db::{self, jobs, snapshots},
     engine::{Retention, Snapshot},
     error::AppResult,
+    i18n::t,
     rollover, scheduler,
     settings::PRESETS,
 };
@@ -93,20 +94,6 @@ fn would_remove(snaps: &[Snapshot], keep: Retention) -> usize {
     groups.values().map(|t| t.len() - kept(t, keep).len()).sum()
 }
 
-fn plural(n: u32, one: &str, many: &str) -> String {
-    match n {
-        0 => "keine".into(),
-        1 => format!("1 {one}"),
-        n => format!("{n} {many}"),
-    }
-}
-
-fn month_year(ts: i64) -> String {
-    let full = fmt::date(ts, i64::MAX);
-    full.split_once(". ")
-        .map_or(full.clone(), |(_, rest)| rest.to_string())
-}
-
 // ---------------------------------------------------------------------------
 // Page
 
@@ -151,14 +138,6 @@ struct Page {
     limit_text: String,
 }
 
-fn desc(i: usize) -> &'static str {
-    match i {
-        0 => "Eine Woche täglich, danach ein Stand pro Monat für ein halbes Jahr.",
-        1 => "Zwei Wochen täglich, zwei Monate wöchentlich, ein Jahr monatlich.",
-        _ => "Ein Monat täglich, ein halbes Jahr wöchentlich, dazu Jahresstände.",
-    }
-}
-
 /// The draft from the query, in field order: the hidden fields come first,
 /// so a preset or a –/+ button (sent last) wins.
 fn draft(q: &[(String, String)], saved: Retention, limit: bool) -> (Retention, bool, bool) {
@@ -171,7 +150,7 @@ fn draft(q: &[(String, String)], saved: Retention, limit: bool) -> (Retention, b
         match n.as_str() {
             "vorlage" => {
                 if let Some(p) = PRESETS.get(v as usize) {
-                    k = p.1;
+                    k = *p;
                 }
             }
             "d" => k.daily = v.clamp(1, LIMITS[0]),
@@ -186,15 +165,6 @@ fn draft(q: &[(String, String)], saved: Retention, limit: bool) -> (Retention, b
 }
 
 fn cron_words(expr: &str) -> String {
-    const DAYS: [&str; 7] = [
-        "Sonntag",
-        "Montag",
-        "Dienstag",
-        "Mittwoch",
-        "Donnerstag",
-        "Freitag",
-        "Samstag",
-    ];
     let f: Vec<&str> = expr.split_whitespace().collect();
     if let [m, h, "*", "*", d] = f.as_slice()
         && let (Ok(m), Ok(h), Ok(d)) = (m.parse::<u32>(), h.parse::<u32>(), d.parse::<usize>())
@@ -202,7 +172,8 @@ fn cron_words(expr: &str) -> String {
         && h < 24
         && d < 7
     {
-        return format!("Jeden {} um {h:02}:{m:02} Uhr", DAYS[d]);
+        // cron counts from Sunday, the table from Monday
+        return (t().sched_weekly)((d + 6) % 7, &format!("{h:02}:{m:02}"));
     }
     let s = scheduler::describe(expr);
     let mut c = s.chars();
@@ -217,6 +188,7 @@ async fn page(
     Query(q): Query<Vec<(String, String)>>,
 ) -> AppResult<Response> {
     let now = db::now();
+    let t = t();
     let set = s.settings.get();
     let saved = q.iter().any(|(n, _)| n == "gespeichert");
     let q: Vec<_> = q.into_iter().filter(|(n, _)| n != "gespeichert").collect();
@@ -226,67 +198,31 @@ async fn page(
     let presets = PRESETS
         .iter()
         .enumerate()
-        .map(|(i, (name, p))| {
+        .map(|(i, p)| {
             let (n, oldest) = long_run(*p, now);
             PresetView {
                 index: i,
-                name,
-                desc: desc(i),
-                est: format!(
-                    "{n} Stände, bis {}{}",
-                    month_year(oldest),
-                    if i == 1 { " · empfohlen" } else { "" }
-                ),
+                name: t.presets[i],
+                desc: t.preset_desc[i],
+                est: (t.ret_estimate)(n, &fmt::month_year(oldest), i == 1),
                 current: *p == keep,
             }
         })
         .collect();
-    let rule = |name, label, v: u32, one, many, min: u32, max: u32| RuleView {
+    let rule = |i: usize, name, v: u32, min: u32, max: u32| RuleView {
         name,
-        label,
-        value: plural(v, one, many),
+        label: t.ret_rules[i],
+        value: (t.ret_amount)(i, v),
         less: v.saturating_sub(1).max(min),
         more: (v + 1).min(max),
         at_min: v <= min,
         at_max: v >= max,
     };
     let rules = vec![
-        rule(
-            "d",
-            "Jeden Tag einen Stand behalten für",
-            keep.daily,
-            "Tag",
-            "Tage",
-            1,
-            LIMITS[0],
-        ),
-        rule(
-            "w",
-            "Danach jede Woche einen Stand für",
-            keep.weekly,
-            "Woche",
-            "Wochen",
-            0,
-            LIMITS[1],
-        ),
-        rule(
-            "m",
-            "Danach jeden Monat einen Stand für",
-            keep.monthly,
-            "Monat",
-            "Monate",
-            0,
-            LIMITS[2],
-        ),
-        rule(
-            "y",
-            "Danach jedes Jahr einen Stand für",
-            keep.yearly,
-            "Jahr",
-            "Jahre",
-            0,
-            LIMITS[3],
-        ),
+        rule(0, "d", keep.daily, 1, LIMITS[0]),
+        rule(1, "w", keep.weekly, 0, LIMITS[1]),
+        rule(2, "m", keep.monthly, 0, LIMITS[2]),
+        rule(3, "y", keep.yearly, 0, LIMITS[3]),
     ];
     let (points, oldest) = long_run(keep, now);
     let snaps = snapshots::all(&s.db).await?;
@@ -297,10 +233,10 @@ async fn page(
         match quota {
             Some(q) if q > 0 => (
                 fmt::bytes(b),
-                format!("von {}", fmt::bytes(q)),
+                (t.ret_of)(&fmt::bytes(q)),
                 (b.saturating_mul(100) / q).min(100) as u8,
             ),
-            _ => (fmt::bytes(b), "belegt".into(), 0),
+            _ => (fmt::bytes(b), t.ret_used.into(), 0),
         }
     });
 
@@ -310,39 +246,34 @@ async fn page(
         .map(|t| fmt::when(t.timestamp(), now));
     let (cleanup_text, cleanup_tone, cleanup_status) = match &last {
         None => (
-            match &next {
-                Some(n) => format!("Noch nie gelaufen. Zum ersten Mal: {n}."),
-                None => "Noch nie gelaufen.".into(),
-            },
+            (t.cl_never)(next.as_deref()),
             "muted",
-            "Wartet auf den ersten Lauf".to_string(),
+            t.cl_waiting_first.to_string(),
         ),
         Some(j) if j.status == "failed" => (
-            format!(
-                "Zuletzt {} fehlgeschlagen: {}",
-                fmt::ago(j.finished_at.unwrap_or(j.queued_at), now),
-                j.error.clone().unwrap_or_default()
+            (t.cl_last_failed)(
+                &fmt::ago(j.finished_at.unwrap_or(j.queued_at), now),
+                &j.error.as_deref().map(jobs::text).unwrap_or_default(),
             ),
             "error",
-            "Fehlgeschlagen".into(),
+            t.src_failed.into(),
         ),
         Some(j) if j.status == "ok" => (
-            format!(
-                "Zuletzt {} – {}.",
-                fmt::ago(j.finished_at.unwrap_or(j.queued_at), now),
-                j.result.clone().unwrap_or_default()
+            (t.cl_last_ok)(
+                &fmt::ago(j.finished_at.unwrap_or(j.queued_at), now),
+                &j.result.as_deref().map(jobs::text).unwrap_or_default(),
             ),
             "ok",
-            "Läuft regelmäßig".into(),
+            t.cl_regular.into(),
         ),
-        Some(_) => ("Läuft gerade oder wartet.".into(), "info", "Läuft".into()),
+        Some(_) => (t.cl_busy.into(), "info", t.h_running.into()),
     };
     let days = i64::from(set.ha.rules.prune_days);
     let overdue = jobs::cleanup_since(&s.db)
         .await?
         .is_some_and(|t| now - t > days * 86_400);
     let (cleanup_tone, cleanup_status) = if overdue && cleanup_tone != "error" {
-        ("warn", format!("Seit über {days} Tagen nicht aufgeräumt"))
+        ("warn", (t.cl_overdue)(days))
     } else {
         (cleanup_tone, cleanup_status)
     };
@@ -350,29 +281,17 @@ async fn page(
     // Storage limit
     let state = rollover::load(&s.db).await?;
     let limit_text = if quota.is_none() {
-        "Braucht ein Kontingent: EASY_RUSTIC_STORAGE_QUOTA_GB ist nicht gesetzt.".into()
+        t.lim_needs_quota.into()
     } else if state.blocked {
-        "Ausgesetzt: Das letzte Backup war auffällig groß. Es wurde nichts gelöscht.".into()
+        t.lim_held.into()
     } else if state.too_many {
-        format!(
-            "Abgebrochen: Es müssten mehr als {} alte Stände gelöscht werden. Es wurde nichts gelöscht.",
-            rollover::MAX_DELETE
-        )
+        (t.lim_too_many)(rollover::MAX_DELETE)
     } else if state.too_small {
-        "Das Kontingent reicht nicht, obwohl alte Stände gelöscht wurden.".into()
+        t.lim_too_small.into()
     } else {
         match &state.last {
-            Some(r) => format!(
-                "Zuletzt {}: {} gelöscht, {} frei",
-                fmt::ago(r.at, now),
-                if r.removed == 1 {
-                    "1 Stand".into()
-                } else {
-                    format!("{} Stände", r.removed)
-                },
-                fmt::bytes(r.freed_bytes)
-            ),
-            None => "Bisher nie ausgelöst".into(),
+            Some(r) => (t.lim_last)(&fmt::ago(r.at, now), r.removed, &fmt::bytes(r.freed_bytes)),
+            None => t.lim_never.into(),
         }
     };
 
@@ -384,7 +303,7 @@ async fn page(
         presets,
         rules,
         points,
-        oldest: month_year(oldest),
+        oldest: fmt::month_year(oldest),
         remove_now: would_remove(&snaps, keep),
         stored,
         changed,
@@ -433,11 +352,11 @@ mod tests {
     fn presets_in_the_long_run() {
         fmt::set_timezone(chrono_tz::Europe::Berlin);
         let now = 1_765_300_000;
-        let (n, oldest) = long_run(PRESETS[0].1, now);
+        let (n, oldest) = long_run(PRESETS[0], now);
         // 7 days plus 6 month-ends, one of which may fall into the last week.
         assert!((12..=13).contains(&n), "{n}");
         assert!(now - oldest > 120 * 86_400, "{}", (now - oldest) / 86_400);
-        let (n, _) = long_run(PRESETS[1].1, now);
+        let (n, _) = long_run(PRESETS[1], now);
         assert!((28..=34).contains(&n), "{n}");
     }
 
@@ -449,14 +368,14 @@ mod tests {
                 .map(|(a, b)| (a.to_string(), b.to_string()))
                 .collect()
         };
-        let saved = PRESETS[1].1;
+        let saved = PRESETS[1];
         let hidden = [("d", "14"), ("w", "8"), ("m", "12"), ("y", "0")];
         let (k, limit, _) = draft(
             &q(&[&hidden[..], &[("vorlage", "0")]].concat()),
             saved,
             true,
         );
-        assert_eq!(k, PRESETS[0].1);
+        assert_eq!(k, PRESETS[0]);
         assert!(!limit);
         let (k, _, _) = draft(
             &q(&[&hidden[..], &[("d", "0"), ("grenze", "on")]].concat()),

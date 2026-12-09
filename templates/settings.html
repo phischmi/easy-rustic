@@ -1,27 +1,28 @@
 {% extends "base.html" %}
-{% block title %}Einstellungen{% endblock %}
+{% block title %}{{ layout.t.nav_settings }}{% endblock %}
 {% block content %}
+{% let t = layout.t %}
 <header class="page-head">
   <div>
-    <h1>Einstellungen</h1>
-    <p class="muted">Verbindung zu Home Assistant, Zeitplan, Hinweise auf nicht gesicherte Ordner und die Konfiguration als Datei.</p>
+    <h1>{{ t.nav_settings }}</h1>
+    <p class="muted">{{ t.set_intro }}</p>
   </div>
 </header>
 
 {% if let Some(e) = error %}<p class="alert" role="alert">{{ e }}</p>{% endif %}
-{% if let Some(what) = saved %}<p class="notice" role="status">{% if what == "import" %}Die Konfiguration wurde übernommen.{% else %}Gespeichert.{% endif %}</p>{% endif %}
+{% if let Some(what) = saved %}<p class="notice" role="status">{% if what == "import" %}{{ t.set_imported }}{% else %}{{ t.saved }}{% endif %}</p>{% endif %}
 
 <section class="card stack" id="mqtt">
   <div class="card-head">
     <h2>Home Assistant (MQTT)</h2>
     <span class="pill tone-{{ connection.1 }}">{{ connection.0 }}</span>
   </div>
-  <p class="muted">easy-rustic meldet sich über den MQTT-Broker bei Home Assistant an, z. B. beim Mosquitto-Add-on. Lege dort am besten einen eigenen Benutzer für easy-rustic an.</p>
+  <p class="muted">{{ t.set_mqtt_intro }}</p>
   <form class="form" method="post" action="/einstellungen/mqtt">
     <div class="form-row">
       <label class="field grow">
-        <span>Broker (Name oder IP-Adresse)</span>
-        <input name="host" value="{{ s.mqtt.host }}" placeholder="z. B. 192.168.1.10" autocomplete="off" spellcheck="false">
+        <span>{{ t.set_broker }}</span>
+        <input name="host" value="{{ s.mqtt.host }}" placeholder="{{ t.set_broker_placeholder }}" autocomplete="off" spellcheck="false">
       </label>
       <label class="field narrow">
         <span>Port</span>
@@ -30,99 +31,106 @@
     </div>
     <div class="form-row">
       <label class="field grow">
-        <span>Benutzer</span>
+        <span>{{ t.set_user }}</span>
         <input name="username" value="{{ s.mqtt.username }}" autocomplete="off" spellcheck="false">
       </label>
       <label class="field grow">
-        <span>Passwort</span>
+        <span>{{ t.password }}</span>
         {% if let Some(var) = password_env %}
-        <input type="password" disabled placeholder="gesetzt ✓ (über {{ var }})">
+        <input type="password" disabled placeholder="{{ t.set_pw_set }} ({{ var }})">
         {% else %}
-        <input type="password" name="password" autocomplete="new-password" placeholder="{% if password_set %}gesetzt ✓ – leer lassen, um es zu behalten{% endif %}">
+        <input type="password" name="password" autocomplete="new-password" placeholder="{% if password_set %}{{ t.set_pw_keep }}{% endif %}">
         {% endif %}
       </label>
     </div>
     {% if password_set && password_env.is_none() %}
-    <label class="check"><input type="checkbox" name="clear_password" value="1"><span>Gespeichertes Passwort löschen</span></label>
+    <label class="check"><input type="checkbox" name="clear_password" value="1"><span>{{ t.set_pw_clear }}</span></label>
     {% endif %}
+    <label class="field">
+      <span>{{ t.set_ha_lang }}</span>
+      <select name="ha_lang">
+        {% for l in crate::i18n::Lang::ALL %}<option value="{{ l.code() }}"{% if l.code() == s.ha.lang.code() %} selected{% endif %}>{{ l.name() }}</option>{% endfor %}
+      </select>
+      <span class="hint">{{ t.set_ha_lang_hint }}</span>
+    </label>
     <details class="tech">
-      <summary>Für Fortgeschrittene</summary>
+      <summary>{{ t.set_advanced }}</summary>
       <label class="field">
-        <span>Discovery-Präfix</span>
+        <span>{{ t.set_prefix }}</span>
         <input name="discovery_prefix" value="{{ s.mqtt.discovery_prefix }}" autocomplete="off" spellcheck="false">
       </label>
     </details>
-    <p class="hint">Das Passwort wird in der Datenbank unter /data gespeichert und nie angezeigt. Wer es dort nicht haben will, setzt stattdessen <code>EASY_RUSTIC_MQTT_PASSWORD_FILE</code> als Docker-Secret.</p>
-    <div class="form-actions"><button class="primary" type="submit">Speichern und verbinden</button></div>
+    <p class="hint">{{ t.set_pw_hint|safe }}</p>
+    <div class="form-actions"><button class="primary" type="submit">{{ t.set_save_connect }}</button></div>
   </form>
 </section>
 
 <section class="card stack" id="zeitplan">
-  <h2>Zeitplan</h2>
+  <h2>{{ t.set_schedule }}</h2>
   <p class="muted">{{ next_run }}</p>
   <form class="form" method="post" action="/einstellungen/zeitplan">
     <label class="check">
       <input type="radio" name="mode" value="daily" {% if !custom %}checked{% endif %}>
-      <span>Täglich um <input class="inline" type="time" name="time" value="{{ daily_time }}" aria-label="Uhrzeit"> Uhr</span>
+      <span>{{ t.set_daily_at }} <input class="inline" type="time" name="time" value="{{ daily_time }}" aria-label="{{ t.set_time }}"> {{ t.set_oclock }}</span>
     </label>
     <label class="check">
       <input type="radio" name="mode" value="custom" {% if custom %}checked{% endif %}>
-      <span>Eigener Cron-Ausdruck <input class="inline mono" name="cron" value="{{ s.schedule }}" aria-label="Cron-Ausdruck" spellcheck="false"></span>
+      <span>{{ t.set_cron }} <input class="inline mono" name="cron" value="{{ s.schedule }}" aria-label="{{ t.set_cron }}" spellcheck="false"></span>
     </label>
-    <p class="hint">Die NAS legt ihre Snapshots um 01:00 Uhr an; ein Backup danach sichert den frischen Stand.</p>
-    <div class="form-actions"><button class="primary" type="submit">Speichern</button></div>
+    <p class="hint">{{ t.set_schedule_hint }}</p>
+    <div class="form-actions"><button class="primary" type="submit">{{ t.save }}</button></div>
   </form>
 </section>
 
 <section class="card stack" id="bandbreite">
-  <h2>Bandbreite zum Speicherziel</h2>
-  <p class="muted">Begrenzt, wie schnell easy-rustic mit dem Speicherziel Daten austauscht, damit das erste große Backup nicht die ganze Leitung belegt. Gilt in beide Richtungen, also auch beim Zurückholen. Ein laufendes Backup behält seinen Wert, die Änderung greift beim nächsten.</p>
+  <h2>{{ t.set_bandwidth }}</h2>
+  <p class="muted">{{ t.set_bandwidth_intro }}</p>
   <form class="form" method="post" action="/einstellungen/bandbreite">
     <label class="field">
-      <span>Höchstens (MBit/s)</span>
-      <input class="inline" type="number" name="mbit" min="1" step="1" inputmode="numeric" value="{% if s.bandwidth_mbit > 0 %}{{ s.bandwidth_mbit }}{% endif %}" placeholder="unbegrenzt">
-      <span class="hint">Leer lassen für unbegrenzt. Als Faustregel etwa die Hälfte deiner Upload-Geschwindigkeit. Wirkt nur bei S3-Speicherzielen.</span>
+      <span>{{ t.set_at_most }}</span>
+      <input class="inline" type="number" name="mbit" min="1" step="1" inputmode="numeric" value="{% if s.bandwidth_mbit > 0 %}{{ s.bandwidth_mbit }}{% endif %}" placeholder="{{ t.set_unlimited }}">
+      <span class="hint">{{ t.set_bandwidth_hint }}</span>
     </label>
-    <div class="form-actions"><button class="primary" type="submit">Speichern</button></div>
+    <div class="form-actions"><button class="primary" type="submit">{{ t.save }}</button></div>
   </form>
 </section>
 
 <section class="card stack" id="luecken">
-  <h2>Nicht gesicherte Ordner anzeigen</h2>
-  <p class="muted">Diese Ordner erscheinen unter „Was wird gesichert?“ als Warnung, solange keine Quelle sie enthält, z. B. das Verzeichnis mit den VM-Images.</p>
+  <h2>{{ t.set_gaps }}</h2>
+  <p class="muted">{{ t.set_gaps_intro }}</p>
   <form class="form" method="post" action="/einstellungen/luecken">
     <label class="field">
-      <span>Ein Pfad pro Zeile</span>
+      <span>{{ t.set_one_path }}</span>
       <textarea name="gaps" rows="3" spellcheck="false" placeholder="/sources/volume1/vm">{{ gaps }}</textarea>
     </label>
-    <div class="form-actions"><button class="primary" type="submit">Speichern</button></div>
+    <div class="form-actions"><button class="primary" type="submit">{{ t.save }}</button></div>
   </form>
 </section>
 
 <section class="card stack" id="ausnahmen">
-  <h2>Bei allen Quellen ausnehmen</h2>
-  <p class="muted">Diese Muster gelten für jede Quelle, zusätzlich zu ihren eigenen Ausnahmen. Gedacht für Systemdateien, Papierkörbe und Vorschaubilder der NAS.</p>
+  <h2>{{ t.set_excludes }}</h2>
+  <p class="muted">{{ t.set_excludes_intro }}</p>
   <form class="form" method="post" action="/einstellungen/ausnahmen">
     <label class="field">
-      <span>Ein Muster pro Zeile</span>
+      <span>{{ t.set_one_pattern }}</span>
       <textarea name="excludes" rows="4" spellcheck="false" placeholder=".DS_Store&#10;**/@eaDir">{{ excludes }}</textarea>
-      <span class="hint">Ein Muster ohne <code>/</code> passt in jedem Ordner, z. B. <code>.DS_Store</code>. <code>*</code> steht für beliebige Zeichen, <code>**</code> für beliebig viele Ordner.</span>
+      <span class="hint">{{ t.set_excludes_hint|safe }} {{ t.patterns_hint|safe }}</span>
     </label>
-    <div class="form-actions"><button class="primary" type="submit">Speichern</button></div>
+    <div class="form-actions"><button class="primary" type="submit">{{ t.save }}</button></div>
   </form>
 </section>
 
 <section class="card stack" id="konfiguration">
-  <h2>Konfiguration als Datei</h2>
-  <p class="muted">Quellen, Zeitpläne, Aufbewahrung, Home-Assistant-Regeln und die Ordner-Hinweise in einer TOML-Datei. Passwörter und der MQTT-Zugang sind nicht enthalten. Die Backups selbst bleiben davon unberührt.</p>
-  <p><a class="button" href="/einstellungen/export" download>Exportieren (.toml)</a></p>
+  <h2>{{ t.set_config }}</h2>
+  <p class="muted">{{ t.set_config_intro }}</p>
+  <p><a class="button" href="/einstellungen/export" download>{{ t.set_export }}</a></p>
   <form class="form" method="post" action="/einstellungen/import" enctype="multipart/form-data">
     <label class="field">
-      <span>Datei importieren</span>
+      <span>{{ t.set_import }}</span>
       <input type="file" name="datei" accept=".toml,text/plain" required>
     </label>
-    <p class="hint">Du siehst erst eine Vorschau. Erst danach wird alles ersetzt.</p>
-    <div class="form-actions"><button class="secondary" type="submit">Vorschau anzeigen</button></div>
+    <p class="hint">{{ t.set_import_hint }}</p>
+    <div class="form-actions"><button class="secondary" type="submit">{{ t.set_preview }}</button></div>
   </form>
 </section>
 {% endblock %}

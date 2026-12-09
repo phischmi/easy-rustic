@@ -14,35 +14,27 @@ pub const DEFAULT_EXCLUDES: [&str; 3] = [".DS_Store", "._*", "Thumbs.db"];
 /// Sundays 04:00.
 pub const DEFAULT_CLEANUP_SCHEDULE: &str = "0 4 * * 0";
 
-/// The three presets on the retention page; "Ausgewogen" is the default.
-pub const PRESETS: [(&str, Retention); 3] = [
-    (
-        "Sparsam",
-        Retention {
-            daily: 7,
-            weekly: 0,
-            monthly: 6,
-            yearly: 0,
-        },
-    ),
-    (
-        "Ausgewogen",
-        Retention {
-            daily: 14,
-            weekly: 8,
-            monthly: 12,
-            yearly: 0,
-        },
-    ),
-    (
-        "Gründlich",
-        Retention {
-            daily: 30,
-            weekly: 26,
-            monthly: 24,
-            yearly: 5,
-        },
-    ),
+/// The three presets on the retention page (lean, balanced, thorough);
+/// the middle one is the default. Their names are in the text table.
+pub const PRESETS: [Retention; 3] = [
+    Retention {
+        daily: 7,
+        weekly: 0,
+        monthly: 6,
+        yearly: 0,
+    },
+    Retention {
+        daily: 14,
+        weekly: 8,
+        monthly: 12,
+        yearly: 0,
+    },
+    Retention {
+        daily: 30,
+        weekly: 26,
+        monthly: 24,
+        yearly: 5,
+    },
 ];
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -74,7 +66,7 @@ impl Default for Settings {
             global_excludes: DEFAULT_EXCLUDES.iter().map(|s| s.to_string()).collect(),
             bandwidth_mbit: 0,
             ha: HaSettings::default(),
-            retention: PRESETS[1].1,
+            retention: PRESETS[1],
             cleanup_schedule: DEFAULT_CLEANUP_SCHEDULE.into(),
             storage_limit: true,
         }
@@ -127,6 +119,8 @@ pub struct HaSettings {
     /// Object ids of entities switched off in the UI.
     pub disabled: Vec<String>,
     pub rules: Rules,
+    /// Language of entity names and problem texts in Home Assistant.
+    pub lang: crate::i18n::Lang,
 }
 
 /// When `binary_sensor.<key>_problem` turns on.

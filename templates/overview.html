@@ -1,13 +1,14 @@
 {% extends "base.html" %}
-{% block title %}Übersicht{% endblock %}
+{% block title %}{{ layout.t.nav_overview }}{% endblock %}
 {% block content %}
+{% let t = layout.t %}
 <header class="page-head">
   <div>
     <h1>{{ greeting }}</h1>
-    <p class="muted">Hier siehst du auf einen Blick, ob deine Daten sicher sind.</p>
+    <p class="muted">{{ t.ov_intro }}</p>
   </div>
   <form method="post" action="/backup" hx-post="/backup" hx-swap="none">
-    <button class="primary" type="submit">Jetzt sichern</button>
+    <button class="primary" type="submit">{{ t.backup_now }}</button>
   </form>
 </header>
 <div hx-ext="sse" sse-connect="/events" class="stack">

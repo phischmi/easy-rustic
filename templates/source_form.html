@@ -1,10 +1,11 @@
 {% extends "base.html" %}
-{% block title %}{% if source.id == 0 %}Quelle hinzufügen{% else %}{{ source.name }}{% endif %}{% endblock %}
+{% block title %}{% if source.id == 0 %}{{ layout.t.src_add }}{% else %}{{ source.name }}{% endif %}{% endblock %}
 {% block content %}
+{% let t = layout.t %}
 <header class="page-head">
   <div>
-    <h1>{% if source.id == 0 %}Quelle hinzufügen{% else %}{{ source.name }}{% endif %}</h1>
-    <p class="muted"><a href="/quellen">Zurück zu allen Quellen</a></p>
+    <h1>{% if source.id == 0 %}{{ t.src_add }}{% else %}{{ source.name }}{% endif %}</h1>
+    <p class="muted"><a href="/quellen">{{ t.src_back }}</a></p>
   </div>
 </header>
 
@@ -12,52 +13,52 @@
 
 <form class="card form" method="post" action="{% if source.id == 0 %}/quellen/neu{% else %}/quellen/{{ source.id }}{% endif %}">
   <label class="field">
-    <span>Name</span>
+    <span>{{ t.name }}</span>
     <input name="name" value="{{ source.name }}" required maxlength="80" autocomplete="off">
   </label>
 
   <div class="field">
-    <label for="path">Ordner</label>
+    <label for="path">{{ t.folder }}</label>
     <input id="path" name="path" value="{{ source.path }}" required autocomplete="off" spellcheck="false">
-    <span class="hint">Wähle den Ordner unten aus. Zur Auswahl stehen die Ordner unter {{ root }}.</span>
+    <span class="hint">{{ t.src_pick_hint }} {{ root }}.</span>
     <div id="browser" class="browser" hx-get="/quellen/ordner?pfad={{ source.path|urlencode }}" hx-trigger="load" aria-live="polite">
-      <p class="muted small">Ordner werden geladen …</p>
+      <p class="muted small">{{ t.src_loading }}</p>
     </div>
   </div>
 
   <fieldset class="field">
-    <legend>NAS-Snapshots</legend>
+    <legend>{{ t.src_nas_snapshots }}</legend>
     <label class="check">
       <input type="checkbox" name="snapshot_mode" value="1" {% if source.snapshot_mode %}checked{% endif %}>
-      <span>Der Ordner enthält die täglichen Snapshots der NAS – immer den neuesten sichern</span>
+      <span>{{ t.src_snapshot_mode }}</span>
     </label>
-    <span class="hint">So wird ein ruhender Stand gesichert. Gesichert wird er unter dem festen Pfad des Ordners, damit jedes Backup auf dem vorigen aufbaut. Der neueste Snapshot ist der mit dem höchsten Namen, z. B. dem spätesten Datum. Kommt 36 Stunden lang kein neuer dazu, schlägt das Backup fehl.</span>
-    {% if let Some(n) = newest %}<span class="hint">Neuester Snapshot: <code>{{ n }}</code></span>{% endif %}
+    <span class="hint">{{ t.src_snapshot_hint }}</span>
+    {% if let Some(n) = newest %}<span class="hint">{{ t.src_newest }} <code>{{ n }}</code></span>{% endif %}
     <label class="field">
-      <span>Unterordner im Snapshot (optional)</span>
-      <input name="subpath" value="{{ source.subpath }}" placeholder="z. B. Fotos" autocomplete="off" spellcheck="false">
+      <span>{{ t.src_subpath }}</span>
+      <input name="subpath" value="{{ source.subpath }}" placeholder="{{ t.src_subpath_placeholder }}" autocomplete="off" spellcheck="false">
     </label>
   </fieldset>
 
   <label class="field">
-    <span>Beschreibung (optional)</span>
+    <span>{{ t.src_description }}</span>
     <input name="description" value="{{ source.description }}" maxlength="200" autocomplete="off">
   </label>
 
   <label class="field">
-    <span>Ausnahmen (optional, ein Muster pro Zeile)</span>
+    <span>{{ t.src_excludes_label }}</span>
     <textarea name="excludes" rows="4" spellcheck="false" placeholder="*.tmp&#10;**/Cache">{{ source.excludes }}</textarea>
-    <span class="hint">Passende Dateien und Ordner werden nicht gesichert. <code>*</code> steht für beliebige Zeichen, <code>**</code> für beliebig viele Ordner. Zusätzlich gilt, was in den <a href="/einstellungen#ausnahmen">Einstellungen</a> für alle Quellen ausgenommen ist{% if !global_excludes.is_empty() %}: <code>{{ global_excludes }}</code>{% endif %}.</span>
+    <span class="hint">{{ t.src_excludes_hint }} {{ t.patterns_hint|safe }} {{ t.src_global_before }} <a href="/einstellungen#ausnahmen">{{ t.nav_settings }}</a> {{ t.src_global_after }}{% if !global_excludes.is_empty() %}: <code>{{ global_excludes }}</code>{% endif %}.</span>
   </label>
 
   <label class="check">
     <input type="checkbox" name="enabled" value="1" {% if source.enabled %}checked{% endif %}>
-    <span>Aktiv – beim Zeitplan und bei „Jetzt sichern“ mitsichern</span>
+    <span>{{ t.src_enabled }}</span>
   </label>
 
   <div class="form-actions">
-    <button class="primary" type="submit">Speichern</button>
-    {% if source.id != 0 %}<a class="button danger-link" href="/quellen/{{ source.id }}/entfernen">Quelle entfernen</a>{% endif %}
+    <button class="primary" type="submit">{{ t.save }}</button>
+    {% if source.id != 0 %}<a class="button danger-link" href="/quellen/{{ source.id }}/entfernen">{{ t.src_remove }}</a>{% endif %}
   </div>
 </form>
 {% endblock %}

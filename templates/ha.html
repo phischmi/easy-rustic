@@ -1,13 +1,14 @@
 {% extends "base.html" %}
 {% block title %}Home Assistant{% endblock %}
 {% block content %}
+{% let t = layout.t %}
 <header class="page-head">
   <div>
     <h1>Home Assistant</h1>
-    <p class="muted">{{ app }} meldet seinen Zustand live an Home Assistant. Dort entscheidest du, wie du benachrichtigt wirst.</p>
+    <p class="muted">{{ app }} {{ t.ha_intro }}</p>
   </div>
   <form method="post" action="/home-assistant/test">
-    <button class="secondary" type="submit" {% if !configured %}disabled{% endif %}>{% if test_active %}Testmeldung läuft (60 s){% else %}Testmeldung senden{% endif %}</button>
+    <button class="secondary" type="submit" {% if !configured %}disabled{% endif %}>{% if test_active %}{{ t.ha_test_running }}{% else %}{{ t.ha_test }}{% endif %}</button>
   </form>
 </header>
 
@@ -15,21 +16,21 @@
   <span class="banner-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></svg></span>
   <div class="banner-body">
     {% if configured %}
-    <strong>{% if connection.1 == "ok" %}Verbunden über MQTT{% else %}{{ connection.0 }}{% endif %}</strong>
-    <span>Broker {{ broker }} · Gerät „{{ app }}“ per Discovery · {{ last_publish }}</span>
+    <strong>{% if connection.1 == "ok" %}{{ t.ha_connected_mqtt }}{% else %}{{ connection.0 }}{% endif %}</strong>
+    <span>Broker {{ broker }} · {{ (t.ha_device)(app) }} · {{ last_publish }}</span>
     {% else %}
-    <strong>Noch nicht verbunden</strong>
-    <span>Trage in den Einstellungen deinen MQTT-Broker ein, z. B. das Mosquitto-Add-on von Home Assistant.</span>
+    <strong>{{ t.ha_not_connected }}</strong>
+    <span>{{ t.ha_not_connected_text }}</span>
     {% endif %}
   </div>
-  <a class="banner-link" href="/einstellungen#mqtt">{% if configured %}Verbindung ändern{% else %}Jetzt einrichten{% endif %}</a>
+  <a class="banner-link" href="/einstellungen#mqtt">{% if configured %}{{ t.ha_change }}{% else %}{{ t.ha_set_up }}{% endif %}</a>
 </section>
 
 <div class="row">
   <section class="card entities" id="entitaeten">
     <div class="card-head">
-      <h2>Entitäten</h2>
-      <span class="muted small">{{ active }} von {{ entities.len() }} aktiv</span>
+      <h2>{{ t.ha_entities }}</h2>
+      <span class="muted small">{{ (t.ha_active)(active.clone(), entities.len()) }}</span>
     </div>
     <ul class="entity-list">
       {% for e in entities %}
@@ -41,7 +42,7 @@
         <span class="entity-value">{{ e.value }}</span>
         <form method="post" action="/home-assistant/entitaet">
           <input type="hidden" name="id" value="{{ e.id }}">
-          <button class="switch" type="submit" role="switch" aria-checked="{% if e.on %}true{% else %}false{% endif %}" aria-label="{{ e.label }} {% if e.on %}deaktivieren{% else %}aktivieren{% endif %}"><span></span></button>
+          <button class="switch" type="submit" role="switch" aria-checked="{% if e.on %}true{% else %}false{% endif %}" aria-label="{{ e.label }}: {% if e.on %}{{ t.ha_disable }}{% else %}{{ t.ha_enable }}{% endif %}"><span></span></button>
         </form>
       </li>
       {% endfor %}
@@ -50,29 +51,29 @@
 
   <div class="side-col">
     <section class="card stack-s" id="regeln">
-      <h2>Wann gilt es als Problem?</h2>
-      <p class="muted small">Schaltet <code>{{ problem_ids }}</code> ein – darauf reagiert deine Automation.</p>
-      {% if !reasons.is_empty() %}<p class="alert small">Gerade aktiv: {% for r in reasons %}{% if !loop.first %} · {% endif %}{{ r }}{% endfor %}</p>{% endif %}
+      <h2>{{ t.ha_when }}</h2>
+      <p class="muted small">{{ t.ha_switches }} <code>{{ problem_ids }}</code> {{ t.ha_switches_after }}</p>
+      {% if !reasons.is_empty() %}<p class="alert small">{{ t.ha_active_now }} {% for r in reasons %}{% if !loop.first %} · {% endif %}{{ r }}{% endfor %}</p>{% endif %}
       <form method="post" action="/home-assistant/regeln" class="rules">
         {% for r in rules %}
         <div class="rule">
           <input type="checkbox" id="rule-{{ r.key }}" name="{{ r.key }}" value="1" {% if r.on %}checked{% endif %}>
-          <label for="rule-{{ r.key }}">{{ r.before }}{% if !r.unit.is_empty() %} <input class="inline num" type="number" min="1" name="{% if r.key == "no_backup" %}no_backup_hours{% else if r.key == "storage" %}storage_pct{% else %}prune_days{% endif %}" value="{{ r.value }}" aria-label="Schwelle"> {{ r.unit }}{% endif %}{% if let Some(l) = r.later %} <span class="muted small">({{ l }})</span>{% endif %}</label>
+          <label for="rule-{{ r.key }}">{{ r.before }}{% if !r.unit.is_empty() %} <input class="inline num" type="number" min="1" name="{% if r.key == "no_backup" %}no_backup_hours{% else if r.key == "storage" %}storage_pct{% else %}prune_days{% endif %}" value="{{ r.value }}" aria-label="{{ t.ha_threshold }}"> {{ r.unit }}{% endif %}{% if let Some(l) = r.later %} <span class="muted small">({{ l }})</span>{% endif %}</label>
         </div>
         {% endfor %}
-        <div class="form-actions"><button class="primary" type="submit">Regeln speichern</button></div>
+        <div class="form-actions"><button class="primary" type="submit">{{ t.ha_save_rules }}</button></div>
       </form>
     </section>
 
     <section class="card stack-s">
-      <h2>So sieht es in HA aus</h2>
+      <h2>{{ t.ha_preview }}</h2>
       <div class="ha-preview">
         <span class="ha-preview-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 8l8-4 8 4v8l-8 4-8-4z"/></svg></span>
         <div class="ha-preview-body"><strong>{{ app }}</strong><span class="muted small">{{ preview_status }}</span></div>
         <span class="muted small">{{ preview_storage }}</span>
       </div>
-      <button class="secondary" type="button" data-copy="automation">Beispiel-Automation kopieren (YAML)</button>
-      <details class="tech"><summary>Automation ansehen</summary><pre id="automation">{{ automation }}</pre></details>
+      <button class="secondary" type="button" data-copy="automation" data-copied="{{ t.copied }}">{{ t.ha_copy }}</button>
+      <details class="tech"><summary>{{ t.ha_show_automation }}</summary><pre id="automation">{{ automation }}</pre></details>
     </section>
   </div>
 </div>

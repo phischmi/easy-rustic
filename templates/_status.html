@@ -11,10 +11,10 @@
       <h2>{{ status.title }}</h2>
       {% if !status.eta.is_empty() %}<span class="status-eta">{{ status.eta }}</span>{% endif %}
     </div>
-    {% if let Some(p) = status.progress %}<progress class="bar bar-lg" max="100" value="{{ p }}" aria-label="Fortschritt">{{ p }} %</progress>{% endif %}
+    {% if let Some(p) = status.progress %}<progress class="bar bar-lg" max="100" value="{{ p }}" aria-label="{{ t.progress }}">{{ p }} %</progress>{% endif %}
     <p>{{ status.text }}</p>
     {% if let Some(d) = status.details %}
-    <details class="tech"><summary>Technische Details</summary><pre>{{ d }}</pre></details>
+    <details class="tech"><summary>{{ t.tech_details }}</summary><pre>{{ d }}</pre></details>
     {% endif %}
   </div>
   {% if let Some((label, action)) = status.action %}

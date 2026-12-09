@@ -1,0 +1,736 @@
+//! German texts.
+
+use super::tr::*;
+
+pub static TR: Tr = Tr {
+    // base
+    nav_main: "Hauptnavigation",
+    nav_overview: "Übersicht",
+    nav_sources: "Was wird gesichert?",
+    nav_restore: "Datei zurückholen",
+    nav_retention: "Aufbewahrung",
+    nav_settings: "Einstellungen",
+    theme_label: "Darstellung",
+    theme_system: "System",
+    theme_light: "Hell",
+    theme_dark: "Dunkel",
+    lang_label: "Sprache",
+    logout: "Abmelden",
+    source_code: "Quellcode",
+    storage_target: "Speicherziel",
+    storage_used: "Speicher belegt",
+    login_title: "Anmelden",
+    login_intro: "Melde dich an, um deine Backups zu sehen.",
+    password: "Passwort",
+    login_failed: "Das Passwort stimmt nicht. Versuche es noch einmal.",
+    err_not_found: "Seite nicht gefunden",
+    err_not_found_hint: "Zurück zur Übersicht und von dort weiter.",
+    err_internal: "Da ist etwas schiefgegangen",
+    err_internal_hint: "Lade die Seite neu. Hilft das nicht, steht die Ursache im Log des Containers.",
+    to_overview: "Zur Übersicht",
+    save: "Speichern",
+    cancel: "Abbrechen",
+    back: "Zurück",
+    saved: "Gespeichert.",
+    tech_details: "Technische Details",
+    progress: "Fortschritt",
+    failed: "fehlgeschlagen",
+    never: "Noch nie",
+    login_locked: |m| format!("Zu viele Fehlversuche. Bitte in {m} Minuten erneut versuchen."),
+    // fmt
+    thousands_sep: ".",
+    decimal_sep: ",",
+    weekdays: ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"],
+    months: [
+        "Januar",
+        "Februar",
+        "März",
+        "April",
+        "Mai",
+        "Juni",
+        "Juli",
+        "August",
+        "September",
+        "Oktober",
+        "November",
+        "Dezember",
+    ],
+    months_short: [
+        "Jan", "Feb", "März", "Apr", "Mai", "Juni", "Juli", "Aug", "Sep", "Okt", "Nov", "Dez",
+    ],
+    greetings: ["Guten Morgen", "Guten Tag", "Guten Abend"],
+    duration,
+    day,
+    when: |d, time| format!("{}, {time} Uhr", day(d)),
+    when_in_text,
+    date,
+    ago,
+    // overview
+    no_data: "Noch keine Daten",
+    retry: "Erneut versuchen",
+    backup_now: "Jetzt sichern",
+    show_all: "Alle anzeigen",
+    ov_intro: "Hier siehst du auf einen Blick, ob deine Daten sicher sind.",
+    ov_metrics: "Kennzahlen",
+    ov_recent: "Letzte Backups",
+    ov_no_runs: "Noch keine Backups gelaufen.",
+    ov_reported_problem: "Gemeldetes Problem:",
+    ov_no_problem: "Kein Problem gemeldet. Home Assistant meldet sich, wenn ein Backup ausbleibt oder fehlschlägt.",
+    ov_to_ha: "Zur Home-Assistant-Seite",
+    st_init_running: "Speicherziel wird eingerichtet",
+    st_cleanup_running: "Alte Stände werden aufgeräumt",
+    st_rollover_running: "Speichergrenze wird geprüft",
+    st_refresh_running: "Kennzahlen werden aktualisiert",
+    st_preparing: "Wird vorbereitet …",
+    st_setup: "Speicherziel einrichten",
+    st_unreachable: "Speicherziel nicht erreichbar",
+    st_no_sources: "Noch nichts zum Sichern",
+    st_no_sources_text: "Lege unter „Was wird gesichert?“ fest, welche Ordner gesichert werden.",
+    st_no_backup: "Noch kein Backup vorhanden",
+    st_no_backup_text: "Starte das erste Backup mit „Jetzt sichern“. Es dauert beim ersten Mal am längsten.",
+    st_no_ok_yet: "Es gibt noch kein erfolgreiches Backup.",
+    st_all_safe: "Alles gesichert",
+    m_protected: "Gesicherte Daten",
+    m_no_data: "noch keine Daten",
+    m_points: "Wiederherstellungspunkte",
+    m_none_yet: "noch keine",
+    m_restore_test: "Letzter Restore-Test",
+    m_tests_later: "automatische Tests folgen",
+    fc_needs_week: "Prognose ab 7 Tagen Verlauf",
+    fc_exhausted: "Kontingent ist ausgeschöpft",
+    fc_not_growing: "Speicherbedarf wächst derzeit nicht",
+    fc_years: "reicht noch über 5 Jahre",
+    fc_weeks: "reicht nur noch wenige Wochen",
+    used_of: |a, b| format!("{a} von {b} belegt"),
+    used: |a| format!("{a} belegt"),
+    new_data: |a| format!("{a} neue Daten"),
+    st_backup_running: |s| format!("Backup läuft – {s}"),
+    st_restore_running: |s| format!("{s} wird zurückgeholt"),
+    st_measuring: |b, restore| {
+        format!(
+            "Umfang wird ermittelt … · {b} {}",
+            if restore { "zurückgeholt" } else { "geprüft" }
+        )
+    },
+    st_progress: |pct, done, total, speed, restore| {
+        format!(
+            "{pct} % · {done} von {total} {} · {speed}/s",
+            if restore { "zurückgeholt" } else { "geprüft" }
+        )
+    },
+    st_eta: |d| format!("noch ca. {d}"),
+    st_queued: |n| format!(" · danach noch {n} weitere"),
+    st_setup_text: |t| {
+        format!(
+            "Am Speicherziel ({t}) gibt es noch kein Backup-Repository. Lege es einmalig an; danach kannst du sichern."
+        )
+    },
+    st_last_ok: |a| format!("Letztes erfolgreiches Backup: {a}."),
+    st_failed: |s| format!("Backup von „{s}“ fehlgeschlagen"),
+    st_last_backup: |w| format!("Letztes Backup {w}"),
+    m_in_sources: |n| {
+        if n == 1 {
+            "in 1 Quelle".into()
+        } else {
+            format!("in {n} Quellen")
+        }
+    },
+    m_no_quota: |v| format!("Kein Kontingent eingestellt ({v})"),
+    m_oldest: |d| format!("ältester vom {d}"),
+    fc_months: |m| {
+        if m == 1 {
+            "reicht noch ca. 1 Monat".into()
+        } else {
+            format!("reicht noch ca. {m} Monate")
+        }
+    },
+    engine_error,
+    // sources
+    edit: "bearbeiten",
+    name: "Name",
+    folder: "Ordner",
+    folder_path: "Ordnerpfad",
+    patterns_hint: "<code>*</code> steht für beliebige Zeichen, <code>**</code> für beliebig viele Ordner.",
+    src_paused: "Pausiert",
+    src_never: "Noch nie gesichert",
+    src_failed: "Fehlgeschlagen",
+    src_ok: "Gesichert",
+    src_add: "Quelle hinzufügen",
+    src_gap: "Nicht gesichert:",
+    src_gap_text: "Dieser Ordner gehört zu keiner Quelle. Fällt die NAS aus, ist er weg.",
+    src_gap_add: "Als Quelle einrichten",
+    src_none: "Noch keine Quelle",
+    src_none_text: "Lege fest, welche Ordner gesichert werden. Du wählst sie aus den Ordnern, die in compose.yml eingebunden sind.",
+    src_first: "Erste Quelle anlegen",
+    src_size: "Größe",
+    src_last: "Zuletzt",
+    src_excludes: "Ausnahmen",
+    src_back: "Zurück zu allen Quellen",
+    src_pick_hint: "Wähle den Ordner unten aus. Zur Auswahl stehen die Ordner unter",
+    src_loading: "Ordner werden geladen …",
+    src_nas_snapshots: "NAS-Snapshots",
+    src_snapshot_mode: "Der Ordner enthält die täglichen Snapshots der NAS – immer den neuesten sichern",
+    src_snapshot_hint: "So wird ein ruhender Stand gesichert. Gesichert wird er unter dem festen Pfad des Ordners, damit jedes Backup auf dem vorigen aufbaut. Der neueste Snapshot ist der mit dem höchsten Namen, z. B. dem spätesten Datum. Kommt 36 Stunden lang kein neuer dazu, schlägt das Backup fehl.",
+    src_newest: "Neuester Snapshot:",
+    src_subpath: "Unterordner im Snapshot (optional)",
+    src_subpath_placeholder: "z. B. Fotos",
+    src_description: "Beschreibung (optional)",
+    src_excludes_label: "Ausnahmen (optional, ein Muster pro Zeile)",
+    src_excludes_hint: "Passende Dateien und Ordner werden nicht gesichert.",
+    src_global_before: "Zusätzlich gilt, was in den",
+    src_global_after: "für alle Quellen ausgenommen ist",
+    src_enabled: "Aktiv – beim Zeitplan und bei „Jetzt sichern“ mitsichern",
+    src_remove: "Quelle entfernen",
+    src_remove_text: "Der Ordner wird künftig nicht mehr gesichert. Die bisherigen Backups bleiben erhalten und lassen sich weiter zurückholen, bis die Aufbewahrung sie aufräumt.",
+    src_remove_yes: "Ja, Quelle entfernen",
+    src_take_folder: "Diesen Ordner übernehmen",
+    src_no_subdirs: "Keine Unterordner.",
+    src_err_name: "Gib der Quelle einen Namen, z. B. „Fotos“.",
+    src_err_subpath: "Der Unterordner darf nicht mit „..“ nach oben führen.",
+    src_newest_in: |p| format!("neuester NAS-Snapshot in {p}"),
+    src_patterns: |n| match n {
+        0 => "keine".into(),
+        1 => "1 Muster".into(),
+        n => format!("{n} Muster"),
+    },
+    src_summary: |n, total, when| {
+        format!(
+            "{} · zusammen {total} · {when}",
+            if n == 1 {
+                "1 Quelle".to_string()
+            } else {
+                format!("{n} Quellen")
+            }
+        )
+    },
+    src_err_path: |r| {
+        format!(
+            "Der Ordner wurde nicht gefunden oder liegt außerhalb von {r}. Wähle ihn im Ordner-Browser aus."
+        )
+    },
+    src_err_root: |r| {
+        format!("{r} ist nicht eingebunden. Binde deine Volumes in compose.yml darunter ein.")
+    },
+    src_err_read: |e| format!("Der Ordner lässt sich nicht lesen: {e}"),
+    src_remove_q: |n| format!("„{n}“ entfernen?"),
+    sched_daily: |night, time| {
+        format!(
+            "{} um {time} Uhr",
+            if night { "jede Nacht" } else { "täglich" }
+        )
+    },
+    sched_cron: |e| format!("nach Zeitplan „{e}“"),
+    // restore
+    pt_week: "Wochenstand",
+    pt_month: "Monatsstand",
+    pt_year: "Jahresstand",
+    rs_all_sources: "Alle Quellen",
+    rs_no_folder: "Diesen Ordner gibt es in diesem Stand nicht.",
+    rs_source: "Quelle",
+    rs_intro: "Wähle einen Zeitpunkt, such die Datei und hol sie dir zurück. Deine aktuellen Daten bleiben unangetastet.",
+    rs_started_where: "Den Fortschritt siehst du in der <a href=\"/\">Übersicht</a>, das Ergebnis im <a href=\"/verlauf\">Verlauf</a>.",
+    rs_step_point: "Zeitpunkt wählen",
+    rs_points: "Zeitpunkte",
+    rs_step_find: "Datei finden",
+    rs_state: "Stand",
+    rs_search_placeholder: "Dateiname suchen, z. B. rechnung",
+    rs_search: "Dateien durchsuchen",
+    rs_restore: "Zurückholen",
+    rs_nothing: "Nichts ausgewählt",
+    rs_and: "und",
+    rs_where: "Wohin?",
+    rs_to_dir: "In den Restore-Ordner",
+    rs_date: "Datum",
+    rs_recommended: "empfohlen",
+    rs_to_original: "An den Originalort",
+    rs_later: "kommt später",
+    rs_zip: "Ganzen Ordner herunterladen (.zip)",
+    rs_empty: "Noch nichts zum Zurückholen",
+    rs_empty_text: "Sobald das erste Backup gelaufen ist, findest du hier jeden gesicherten Stand.",
+    rs_loading: "Die Dateiliste dieses Stands wird geladen … Beim ersten Öffnen kann das bei vielen Dateien eine Minute dauern.",
+    rs_folder_empty: "Dieser Ordner ist leer.",
+    rs_select: "auswählen",
+    rs_download: "Herunterladen",
+    rs_truncated: "Es gibt mehr Treffer; grenze die Suche weiter ein.",
+    rs_started: |n| {
+        if n == 1 {
+            "Der Eintrag wird zurückgeholt.".into()
+        } else {
+            format!("{n} Einträge werden zurückgeholt.")
+        }
+    },
+    rs_entries: |n| {
+        if n == 1 {
+            "1 Eintrag".into()
+        } else {
+            format!("{n} Einträge")
+        }
+    },
+    rs_folders: |n| {
+        if n == 1 {
+            "1 Ordner".into()
+        } else {
+            format!("{n} Ordner")
+        }
+    },
+    rs_restore_n: |n| {
+        if n == 1 {
+            "1 Eintrag zurückholen".into()
+        } else {
+            format!("{n} Einträge zurückholen")
+        }
+    },
+    rs_not_found: |q| format!("Nichts gefunden für „{q}“."),
+    // retention
+    save_changes: "Änderungen speichern",
+    ret_title: "Wie lange wird aufbewahrt?",
+    ret_intro: "Ältere Stände werden automatisch ausgedünnt, damit der Speicher nicht vollläuft.",
+    ret_saved: "Gespeichert. Die neuen Regeln gelten ab dem nächsten Aufräumen.",
+    ret_presets: "Vorlagen",
+    ret_in_words: "In Worten",
+    ret_less: "Weniger",
+    ret_more: "Mehr",
+    ret_expert: "Für Profis – entspricht in restic",
+    ret_preview: "Vorschau",
+    ret_storage_today: "Speicher heute",
+    ret_used: "belegt",
+    ret_cleanup: "Automatisch aufräumen",
+    ret_cleanup_now: "Jetzt aufräumen",
+    cl_waiting_first: "Wartet auf den ersten Lauf",
+    cl_regular: "Läuft regelmäßig",
+    cl_busy: "Läuft gerade oder wartet.",
+    lim_text: "Wird der Speicher zu voll, löscht easy-rustic die ältesten Stände, bis wieder Platz ist. Die jüngsten Stände bleiben immer erhalten.",
+    lim_from: "Eingreifen ab",
+    lim_from_value: "85 % belegt",
+    lim_keep: "Immer behalten",
+    lim_keep_value: "letzte 14 Tage",
+    lim_ha: "Home Assistant wird informiert, sobald es greift",
+    lim_needs_quota: "Braucht ein Kontingent: EASY_RUSTIC_STORAGE_QUOTA_GB ist nicht gesetzt.",
+    lim_held: "Ausgesetzt: Das letzte Backup war auffällig groß. Es wurde nichts gelöscht.",
+    lim_too_small: "Das Kontingent reicht nicht, obwohl alte Stände gelöscht wurden.",
+    lim_never: "Bisher nie ausgelöst",
+    presets: ["Sparsam", "Ausgewogen", "Gründlich"],
+    preset_desc: [
+        "Eine Woche täglich, danach ein Stand pro Monat für ein halbes Jahr.",
+        "Zwei Wochen täglich, zwei Monate wöchentlich, ein Jahr monatlich.",
+        "Ein Monat täglich, ein halbes Jahr wöchentlich, dazu Jahresstände.",
+    ],
+    ret_rules: [
+        "Jeden Tag einen Stand behalten für",
+        "Danach jede Woche einen Stand für",
+        "Danach jeden Monat einen Stand für",
+        "Danach jedes Jahr einen Stand für",
+    ],
+    weekdays_full: [
+        "Montag",
+        "Dienstag",
+        "Mittwoch",
+        "Donnerstag",
+        "Freitag",
+        "Samstag",
+        "Sonntag",
+    ],
+    month_year: |m, y| format!("{} {y}", TR.months[m]),
+    sched_weekly: |d, time| format!("Jeden {} um {time} Uhr", TR.weekdays_full[d]),
+    ret_estimate: |n, until, rec| {
+        format!(
+            "{n} Stände, bis {until}{}",
+            if rec { " · empfohlen" } else { "" }
+        )
+    },
+    ret_amount,
+    ret_of: |q| format!("von {q}"),
+    ret_points: |d| format!("Wiederherstellungspunkte bei täglichem Backup, zurück bis {d}"),
+    ret_remove_now: |n| {
+        if n == 1 {
+            "Beim nächsten Aufräumen fällt 1 vorhandener Stand weg.".into()
+        } else {
+            format!("Beim nächsten Aufräumen fallen {n} vorhandene Stände weg.")
+        }
+    },
+    cl_never: |next| match next {
+        Some(n) => format!("Noch nie gelaufen. Zum ersten Mal: {n}."),
+        None => "Noch nie gelaufen.".into(),
+    },
+    cl_last_failed: |ago, e| format!("Zuletzt {ago} fehlgeschlagen: {e}"),
+    cl_last_ok: |ago, r| format!("Zuletzt {ago} – {r}."),
+    cl_overdue: |d| format!("Seit über {d} Tagen nicht aufgeräumt"),
+    lim_too_many: |m| {
+        format!(
+            "Abgebrochen: Es müssten mehr als {m} alte Stände gelöscht werden. Es wurde nichts gelöscht."
+        )
+    },
+    lim_last: |ago, n, freed| {
+        format!(
+            "Zuletzt {ago}: {} gelöscht, {freed} frei",
+            if n == 1 {
+                "1 Stand".to_string()
+            } else {
+                format!("{n} Stände")
+            }
+        )
+    },
+    // ha
+    copied: "Kopiert ✓",
+    ha_error: "Fehler",
+    ha_on: "an",
+    ha_off: "aus",
+    ha_none_yet: "noch keins",
+    ha_never: "noch nie",
+    ha_button: "Taste",
+    ha_no_publish: "noch keine Meldung gesendet",
+    ha_backup_running: "Backup läuft",
+    ha_connected_mqtt: "Verbunden über MQTT",
+    ha_intro: "meldet seinen Zustand live an Home Assistant. Dort entscheidest du, wie du benachrichtigt wirst.",
+    ha_test: "Testmeldung senden",
+    ha_test_running: "Testmeldung läuft (60 s)",
+    ha_not_connected: "Noch nicht verbunden",
+    ha_not_connected_text: "Trage in den Einstellungen deinen MQTT-Broker ein, z. B. das Mosquitto-Add-on von Home Assistant.",
+    ha_change: "Verbindung ändern",
+    ha_set_up: "Jetzt einrichten",
+    ha_entities: "Entitäten",
+    ha_disable: "deaktivieren",
+    ha_enable: "aktivieren",
+    ha_when: "Wann gilt es als Problem?",
+    ha_switches: "Schaltet",
+    ha_switches_after: "ein – darauf reagiert deine Automation.",
+    ha_active_now: "Gerade aktiv:",
+    ha_threshold: "Schwelle",
+    ha_save_rules: "Regeln speichern",
+    ha_preview: "So sieht es in HA aus",
+    ha_copy: "Beispiel-Automation kopieren (YAML)",
+    ha_show_automation: "Automation ansehen",
+    rule_no_backup: "Kein erfolgreiches Backup seit",
+    rule_hours: "Stunden",
+    rule_backup_failed: "Ein Backup ist fehlgeschlagen",
+    rule_storage: "Speicher zu mehr als",
+    rule_storage_unit: "% belegt",
+    rule_restore_test: "Restore-Test fehlgeschlagen",
+    rule_later: "ab Meilenstein 4",
+    rule_prune: "Aufräumen nicht gelaufen seit",
+    rule_days: "Tagen",
+    rule_rollover: "Speichergrenze hat alte Stände gelöscht",
+    rule_rollover_blocked: "Speichergrenze wegen auffällig großem Backup ausgesetzt",
+    rule_quota: "Kontingent reicht trotz Speichergrenze nicht",
+    pr_test: "Testmeldung aus easy-rustic",
+    pr_backup_failed: "Das letzte Backup ist fehlgeschlagen",
+    pr_rollover_blocked: "Auffällig großes Backup: Die Speichergrenze löscht nichts",
+    pr_quota_too_small: "Das Kontingent reicht trotz Speichergrenze nicht",
+    ent_status: "Status",
+    ent_problem: "Problem",
+    ent_last_backup: "Letztes erfolgreiches Backup",
+    ent_backup_button: "Backup jetzt starten",
+    ent_suspicious: "Auffällig großes Backup",
+    ent_quota: "Kontingent zu klein",
+    mq_not_set_up: "Noch nicht eingerichtet",
+    mq_connecting: "Verbindung wird aufgebaut …",
+    mq_connected: "Verbunden",
+    ha_automation: [
+        "Backup-Problem melden",
+        "durch deinen Benachrichtigungsdienst ersetzen",
+        "Backup braucht Aufmerksamkeit",
+    ],
+    ha_last_publish: |a| format!("letzte Meldung {a}"),
+    ha_device: |a| format!("Gerät „{a}“ per Discovery"),
+    ha_active: |a, n| format!("{a} von {n} aktiv"),
+    ent_model: |v| format!("Backup mit {v}"),
+    pr_no_backup: |h| format!("Kein erfolgreiches Backup seit {h} Stunden"),
+    pr_storage: |p| format!("Speicher zu {p} % belegt"),
+    pr_prune_overdue: |d| format!("Seit {d} Tagen nicht aufgeräumt"),
+    pr_rollover: |n| {
+        if n == 1 {
+            "Die Speichergrenze hat 1 alten Stand gelöscht".into()
+        } else {
+            format!("Die Speichergrenze hat {n} alte Stände gelöscht")
+        }
+    },
+    pr_rollover_too_many: |m| {
+        format!("Die Speichergrenze müsste mehr als {m} alte Stände löschen und hat abgebrochen")
+    },
+    mq_failed,
+    // settings
+    set_schedule_invalid: "Der Zeitplan ist ungültig; es laufen keine automatischen Backups.",
+    set_err_port: "Der Port muss eine Zahl zwischen 1 und 65535 sein, meist 1883.",
+    set_err_bandwidth: "Gib die Bandbreite als ganze Zahl in MBit/s an, z. B. 20, oder lass das Feld leer für unbegrenzt.",
+    set_err_host: "Gib beim Broker nur den Namen oder die IP-Adresse an, z. B. 192.168.1.10.",
+    set_err_cron: "Der Cron-Ausdruck ist ungültig. Beispiel: „0 2 * * *“ für jede Nacht um 02:00 Uhr.",
+    set_intro: "Verbindung zu Home Assistant, Zeitplan, Hinweise auf nicht gesicherte Ordner und die Konfiguration als Datei.",
+    set_imported: "Die Konfiguration wurde übernommen.",
+    set_mqtt_intro: "easy-rustic meldet sich über den MQTT-Broker bei Home Assistant an, z. B. beim Mosquitto-Add-on. Lege dort am besten einen eigenen Benutzer für easy-rustic an.",
+    set_broker: "Broker (Name oder IP-Adresse)",
+    set_broker_placeholder: "z. B. 192.168.1.10",
+    set_user: "Benutzer",
+    set_pw_set: "gesetzt ✓",
+    set_pw_keep: "gesetzt ✓ – leer lassen, um es zu behalten",
+    set_pw_clear: "Gespeichertes Passwort löschen",
+    set_ha_lang: "Sprache in Home Assistant",
+    set_ha_lang_hint: "Für die Namen der Entitäten und die Problemtexte.",
+    set_advanced: "Für Fortgeschrittene",
+    set_prefix: "Discovery-Präfix",
+    set_pw_hint: "Das Passwort wird in der Datenbank unter /data gespeichert und nie angezeigt. Wer es dort nicht haben will, setzt stattdessen <code>EASY_RUSTIC_MQTT_PASSWORD_FILE</code> als Docker-Secret.",
+    set_save_connect: "Speichern und verbinden",
+    set_schedule: "Zeitplan",
+    set_daily_at: "Täglich um",
+    set_time: "Uhrzeit",
+    set_oclock: "Uhr",
+    set_cron: "Eigener Cron-Ausdruck",
+    set_schedule_hint: "Die NAS legt ihre Snapshots um 01:00 Uhr an; ein Backup danach sichert den frischen Stand.",
+    set_bandwidth: "Bandbreite zum Speicherziel",
+    set_bandwidth_short: "Bandbreite",
+    set_bandwidth_intro: "Begrenzt, wie schnell easy-rustic mit dem Speicherziel Daten austauscht, damit das erste große Backup nicht die ganze Leitung belegt. Gilt in beide Richtungen, also auch beim Zurückholen. Ein laufendes Backup behält seinen Wert, die Änderung greift beim nächsten.",
+    set_at_most: "Höchstens (MBit/s)",
+    set_unlimited: "unbegrenzt",
+    set_bandwidth_hint: "Leer lassen für unbegrenzt. Als Faustregel etwa die Hälfte deiner Upload-Geschwindigkeit. Wirkt nur bei S3-Speicherzielen.",
+    set_gaps: "Nicht gesicherte Ordner anzeigen",
+    set_gaps_intro: "Diese Ordner erscheinen unter „Was wird gesichert?“ als Warnung, solange keine Quelle sie enthält, z. B. das Verzeichnis mit den VM-Images.",
+    set_one_path: "Ein Pfad pro Zeile",
+    set_excludes: "Bei allen Quellen ausnehmen",
+    set_excludes_intro: "Diese Muster gelten für jede Quelle, zusätzlich zu ihren eigenen Ausnahmen. Gedacht für Systemdateien, Papierkörbe und Vorschaubilder der NAS.",
+    set_one_pattern: "Ein Muster pro Zeile",
+    set_excludes_hint: "Ein Muster ohne <code>/</code> passt in jedem Ordner, z. B. <code>.DS_Store</code>.",
+    set_config: "Konfiguration als Datei",
+    set_config_intro: "Quellen, Zeitpläne, Aufbewahrung, Home-Assistant-Regeln und die Ordner-Hinweise in einer TOML-Datei. Passwörter und der MQTT-Zugang sind nicht enthalten. Die Backups selbst bleiben davon unberührt.",
+    set_export: "Exportieren (.toml)",
+    set_import: "Datei importieren",
+    set_import_hint: "Du siehst erst eine Vorschau. Erst danach wird alles ersetzt.",
+    set_preview: "Vorschau anzeigen",
+    imp_title: "Konfiguration importieren",
+    imp_intro: "Prüfe, was übernommen wird. „Alles ersetzen“ überschreibt Quellen und Einstellungen; die Backups selbst bleiben unberührt.",
+    imp_sources: "Quellen",
+    imp_removed: "wird entfernt",
+    imp_no_sources: "Keine Quellen.",
+    imp_apply: "Alles ersetzen",
+    imp_unreadable: "Die Datei ließ sich nicht lesen. Wähle eine exportierte .toml-Datei.",
+    imp_replaced: "wird ersetzt",
+    imp_new: "neu",
+    imp_none: "keine",
+    imp_gaps: "Ordner-Hinweise",
+    imp_ha: "Problem-Regeln, ausgeblendete Entitäten und Sprache",
+    imp_daily: "Die Aufbewahrung muss mindestens einen täglichen Stand behalten.",
+    imp_no_name: "Eine Quelle hat keinen Namen.",
+    set_next: |w| format!("Nächstes Backup: {w}"),
+    imp_invalid: |e| format!("Die Datei ist keine gültige easy-rustic-Konfiguration: {e}"),
+    imp_version: |v, ok| {
+        format!("Die Datei hat Version {v}, diese easy-rustic-Version versteht nur Version {ok}.")
+    },
+    imp_cron: |cleanup, e| {
+        format!(
+            "Der {} „{e}“ ist kein gültiger Cron-Ausdruck.",
+            if cleanup {
+                "Aufräum-Zeitplan"
+            } else {
+                "Backup-Zeitplan"
+            }
+        )
+    },
+    imp_twice: |n| format!("Die Quelle „{n}“ kommt doppelt vor."),
+    imp_outside: |n, p, r| format!("Der Ordner von „{n}“ ({p}) liegt außerhalb von {r}."),
+    imp_subpath: |n| format!("Der Unterordner von „{n}“ führt mit „..“ nach oben."),
+    imp_missing: |n, p| {
+        format!(
+            "Den Ordner von „{n}“ gibt es hier nicht: {p}. Die Quelle wird übernommen, ihre Backups schlagen aber fehl, bis der Ordner da ist."
+        )
+    },
+    // jobs
+    h_title: "Verlauf",
+    h_intro: "Alle Backups und Aufgaben, die neuesten zuerst.",
+    h_empty: "Noch nichts gelaufen.",
+    h_backup: "Backup",
+    h_restore: "Zurückholen",
+    h_cleanup: "Aufräumen",
+    h_rollover: "Speichergrenze",
+    h_refresh: "Kennzahlen aktualisieren",
+    h_ok: "erfolgreich",
+    h_running: "läuft",
+    h_waiting: "wartet",
+    msg,
+};
+
+fn duration(h: u64, m: u64) -> String {
+    match (h, m) {
+        (0, 0) => "unter 1 Min".into(),
+        (0, m) => format!("{m} Min"),
+        (h, 0) => format!("{h} Std"),
+        (h, m) => format!("{h} Std {m} Min"),
+    }
+}
+
+fn day(d: &Day) -> String {
+    match d {
+        Day::Today => "Heute".into(),
+        Day::Yesterday => "Gestern".into(),
+        Day::Date {
+            weekday,
+            day,
+            month0,
+            year,
+        } => {
+            let (wd, m) = (TR.weekdays[*weekday], TR.months_short[*month0]);
+            match year {
+                Some(y) => format!("{wd}, {day}. {m} {y}"),
+                None => format!("{wd}, {day}. {m}"),
+            }
+        }
+    }
+}
+
+fn when_in_text(d: &Day, time: &str) -> String {
+    match d {
+        Day::Today => format!("heute um {time} Uhr"),
+        Day::Yesterday => format!("gestern um {time} Uhr"),
+        _ => format!("am {}, {time} Uhr", day(d)),
+    }
+}
+
+fn date(day: u32, month0: usize, year: Option<i32>) -> String {
+    let m = TR.months[month0];
+    match year {
+        Some(y) => format!("{day}. {m} {y}"),
+        None => format!("{day}. {m}"),
+    }
+}
+
+fn ago(s: i64) -> String {
+    let n = |d: i64| s / d;
+    match s {
+        0..60 => "gerade eben".into(),
+        60..120 => "vor 1 Minute".into(),
+        120..3600 => format!("vor {} Minuten", n(60)),
+        3600..7200 => "vor 1 Stunde".into(),
+        7200..86_400 => format!("vor {} Stunden", n(3600)),
+        86_400..172_800 => "vor 1 Tag".into(),
+        _ => format!("vor {} Tagen", n(86_400)),
+    }
+}
+
+fn engine_error(k: ErrorKind) -> String {
+    let (problem, next) = match k {
+        ErrorKind::RepoMissing => (
+            "Das Speicherziel ist noch nicht eingerichtet.",
+            "Richte es in der Übersicht mit „Speicherziel einrichten“ ein.",
+        ),
+        ErrorKind::WrongPassword => (
+            "Das Passwort für das Speicherziel passt nicht.",
+            "Prüfe das Secret hinter RUSTIC_PASSWORD_FILE und starte den Container neu.",
+        ),
+        ErrorKind::Incomplete => (
+            "Einige Dateien konnten nicht gelesen werden; der Rest ist gesichert.",
+            "Sieh in den Details nach, welche Dateien betroffen sind, und prüfe deren Zugriffsrechte.",
+        ),
+        ErrorKind::SourceMissing => (
+            "Der zu sichernde Ordner wurde nicht gefunden.",
+            "Prüfe, ob der Ordner in compose.yml unter volumes eingebunden ist.",
+        ),
+        ErrorKind::Unreachable => (
+            "Das Speicherziel ist nicht erreichbar.",
+            "Prüfe die Internetverbindung der NAS und die Adresse (samt Bucket) in RUSTIC_REPOSITORY.",
+        ),
+        ErrorKind::AccessDenied => (
+            "Das Speicherziel verweigert den Zugriff.",
+            "Prüfe die S3-Zugangsdaten (AWS_ACCESS_KEY_ID_FILE, AWS_SECRET_ACCESS_KEY_FILE).",
+        ),
+        ErrorKind::StorageFull => (
+            "Das Speicherziel ist voll.",
+            "Erhöhe das Kontingent beim Anbieter oder räume alte Stände auf.",
+        ),
+        ErrorKind::BadConfig => (
+            "Die Adresse des Speicherziels ist ungültig.",
+            "Prüfe RUSTIC_REPOSITORY, z. B. s3:https://s3.example.com/bucket/pfad.",
+        ),
+        ErrorKind::Damaged => (
+            "Die Prüfung hat Fehler im Speicherziel gefunden.",
+            "Die Details nennen sie. Sichere sofort neu und prüfe das Speicherziel mit restic check.",
+        ),
+        ErrorKind::Other => (
+            "rustic hat einen Fehler gemeldet.",
+            "Die Details unten nennen die Ursache. Versuche es danach erneut.",
+        ),
+    };
+    format!("{problem} {next}")
+}
+
+fn ret_amount(unit: usize, n: u32) -> String {
+    const UNITS: [(&str, &str); 4] = [
+        ("Tag", "Tage"),
+        ("Woche", "Wochen"),
+        ("Monat", "Monate"),
+        ("Jahr", "Jahre"),
+    ];
+    let (one, many) = UNITS[unit];
+    match n {
+        0 => "keine".into(),
+        1 => format!("1 {one}"),
+        n => format!("{n} {many}"),
+    }
+}
+
+fn mq_failed(e: &MqttError) -> String {
+    let why = match e {
+        MqttError::Credentials => "Der Broker lehnt Benutzer oder Passwort ab.".into(),
+        MqttError::Refused(code) => format!("Der Broker lehnt die Verbindung ab ({code})."),
+        MqttError::Unreachable(e) => format!("Broker nicht erreichbar: {e}."),
+        MqttError::Other(e) => format!("Verbindung unterbrochen: {e}."),
+    };
+    format!("Nicht verbunden: {why}")
+}
+
+fn msg(m: &Msg) -> String {
+    use crate::web::fmt::bytes;
+    match m {
+        Msg::Engine { kind } => engine_error(*kind),
+        Msg::Unexpected { error } => format!(
+            "Unerwarteter Fehler: {error}. Versuche es erneut; hilft das nicht, steht mehr im Log."
+        ),
+        Msg::Stopped => {
+            "Abgebrochen, weil der Container gestoppt wurde. Starte das Backup erneut.".into()
+        }
+        Msg::Interrupted => "Abgebrochen, weil der Container neu gestartet wurde.".into(),
+        Msg::UnknownJob { kind } => format!("Unbekannte Aufgabe „{kind}“."),
+        Msg::SourceGone => "Diese Quelle gibt es nicht mehr.".into(),
+        Msg::FolderMissing { path } => format!(
+            "Der Ordner {path} wurde nicht gefunden. Prüfe, ob er in compose.yml unter volumes eingebunden ist."
+        ),
+        Msg::NoSnapshot { path } => format!(
+            "Im Ordner {path} liegt kein NAS-Snapshot. Prüfe, ob die NAS Snapshots anlegt und der richtige Ordner gewählt ist."
+        ),
+        Msg::SnapshotStale { hours, newest } => format!(
+            "Seit {hours} Stunden ist kein neuer NAS-Snapshot dazugekommen (neuester: {newest}). Prüfe, ob die NAS noch täglich Snapshots anlegt."
+        ),
+        Msg::RestoreIncomplete => "Der Auftrag zum Zurückholen ist unvollständig.".into(),
+        Msg::ListFailed { error } => format!("Die Dateiliste ließ sich nicht laden: {error}"),
+        Msg::RestoredTo { dest } => format!("Liegt in {dest}"),
+        Msg::Cleaned { removed, freed } => {
+            let states = match removed {
+                0 => "Keine alten Stände zu entfernen".to_string(),
+                1 => "1 alter Stand entfernt".to_string(),
+                n => format!("{n} alte Stände entfernt"),
+            };
+            format!(
+                "{states}, {} freigegeben, Integrität geprüft",
+                bytes(*freed)
+            )
+        }
+        Msg::EnoughSpace => "Genug Platz, nichts zu tun".into(),
+        Msg::RolloverHeld => {
+            "Ausgesetzt: Das letzte Backup war auffällig groß, darum wurde nichts gelöscht".into()
+        }
+        Msg::RolloverTooMany { max } => format!(
+            "Abgebrochen: Es müssten mehr als {max} alte Stände gelöscht werden. Nichts gelöscht"
+        ),
+        Msg::RolloverDone {
+            removed,
+            freed,
+            too_small,
+        } => {
+            let mut s = match removed {
+                0 => "Keine alten Stände, die gelöscht werden dürfen".to_string(),
+                1 => format!("1 alter Stand gelöscht, {} frei", bytes(*freed)),
+                n => format!("{n} alte Stände gelöscht, {} frei", bytes(*freed)),
+            };
+            if *too_small {
+                s.push_str(". Das Kontingent reicht trotzdem nicht");
+            }
+            s
+        }
+    }
+}

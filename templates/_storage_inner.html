@@ -1,4 +1,4 @@
-<div class="muted small">Speicherziel</div>
+<div class="muted small">{{ layout.t.storage_target }}</div>
 <div class="storage-name">{{ layout.target_name }}</div>
-{% if let Some(p) = layout.storage_pct %}<progress class="bar" max="100" value="{{ p }}" aria-label="Speicher belegt">{{ p }} %</progress>{% endif %}
+{% if let Some(p) = layout.storage_pct %}<progress class="bar" max="100" value="{{ p }}" aria-label="{{ layout.t.storage_used }}">{{ p }} %</progress>{% endif %}
 <div class="muted small">{{ layout.storage_text }}</div>

@@ -10,7 +10,7 @@ use rumqttc::{
 };
 use tokio_util::sync::CancellationToken;
 
-use super::{Connection, Facts, entities};
+use super::{Connection, Facts, MqttError, entities};
 use crate::{app::AppState, config::APP, settings::Settings};
 
 const PROGRESS_INTERVAL: Duration = Duration::from_secs(5);
@@ -125,7 +125,7 @@ async fn session(
                 if new.mqtt != current.mqtt {
                     break;
                 }
-                if new.ha.disabled != current.ha.disabled {
+                if new.ha.disabled != current.ha.disabled || new.ha.lang != current.ha.lang {
                     current = new;
                     if connected { publish_discovery(&client, app, &current); }
                 } else {
@@ -176,16 +176,14 @@ async fn wait_or_change(
     }
 }
 
-fn describe(e: &ConnectionError) -> String {
+fn describe(e: &ConnectionError) -> MqttError {
     match e {
         ConnectionError::ConnectionRefused(
             ConnectReturnCode::BadUserNamePassword | ConnectReturnCode::NotAuthorized,
-        ) => "Der Broker lehnt Benutzer oder Passwort ab.".into(),
-        ConnectionError::ConnectionRefused(code) => {
-            format!("Der Broker lehnt die Verbindung ab ({code:?}).")
-        }
-        ConnectionError::Io(io) => format!("Broker nicht erreichbar: {io}."),
-        other => format!("Verbindung unterbrochen: {other}."),
+        ) => MqttError::Credentials,
+        ConnectionError::ConnectionRefused(code) => MqttError::Refused(format!("{code:?}")),
+        ConnectionError::Io(io) => MqttError::Unreachable(io.to_string()),
+        other => MqttError::Other(other.to_string()),
     }
 }
 
@@ -199,7 +197,7 @@ fn publish_discovery(client: &AsyncClient, app: &AppState, s: &Settings) {
         let payload = if s.ha.disabled.iter().any(|d| d == e.id) {
             String::new()
         } else {
-            e.discovery(url).to_string()
+            e.discovery(url, s.ha.lang.tr()).to_string()
         };
         let _ = client.try_publish(
             e.discovery_topic(&s.mqtt.discovery_prefix),
@@ -216,7 +214,12 @@ fn publish_discovery(client: &AsyncClient, app: &AppState, s: &Settings) {
     );
 }
 
+/// States and problem texts, in the Home Assistant language.
 async fn publish_states(client: &AsyncClient, app: &AppState, s: &Settings) {
+    s.ha.lang.scope(publish_states_now(client, app, s)).await;
+}
+
+async fn publish_states_now(client: &AsyncClient, app: &AppState, s: &Settings) {
     let facts = match Facts::collect(app).await {
         Ok(f) => f,
         Err(e) => {

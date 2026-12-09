@@ -38,29 +38,30 @@ struct Page {
 
 async fn page(State(s): State<AppState>, theme: Theme) -> AppResult<Response> {
     let now = db::now();
+    let t = crate::i18n::t();
     let rows = jobs::history(&s.db, 200)
         .await?
         .into_iter()
         .map(|j| {
             let what = match j.kind.as_str() {
-                jobs::KIND_BACKUP => format!("Backup – {}", j.label),
-                jobs::KIND_INIT => "Speicherziel einrichten".into(),
-                jobs::KIND_RESTORE => format!("Zurückholen – {}", j.label),
-                jobs::KIND_CLEANUP => "Aufräumen".into(),
-                jobs::KIND_ROLLOVER => "Speichergrenze".into(),
-                _ => "Kennzahlen aktualisieren".into(),
+                jobs::KIND_BACKUP => format!("{} – {}", t.h_backup, j.label),
+                jobs::KIND_INIT => t.st_setup.into(),
+                jobs::KIND_RESTORE => format!("{} – {}", t.h_restore, j.label),
+                jobs::KIND_CLEANUP => t.h_cleanup.into(),
+                jobs::KIND_ROLLOVER => t.h_rollover.into(),
+                _ => t.h_refresh.into(),
             };
-            let (result, tone) = match j.status.as_str() {
-                "ok" if j.result.is_some() => (j.result.clone().unwrap_or_default(), "ok"),
-                "ok" => (
-                    j.data_added.map_or("erfolgreich".into(), |a| {
-                        format!("+{} neue Daten", fmt::bytes(a as u64))
+            let (result, tone) = match (j.status.as_str(), &j.result) {
+                ("ok", Some(r)) => (jobs::text(r), "ok"),
+                ("ok", None) => (
+                    j.data_added.map_or(t.h_ok.into(), |a| {
+                        format!("+{}", (t.new_data)(&fmt::bytes(a as u64)))
                     }),
                     "ok",
                 ),
-                "failed" => ("fehlgeschlagen".to_string(), "error"),
-                "running" => ("läuft".to_string(), "info"),
-                _ => ("wartet".to_string(), "muted"),
+                ("failed", _) => (t.failed.to_string(), "error"),
+                ("running", _) => (t.h_running.to_string(), "info"),
+                _ => (t.h_waiting.to_string(), "muted"),
             };
             Row {
                 when: fmt::when(j.started_at.unwrap_or(j.queued_at), now),
@@ -71,7 +72,7 @@ async fn page(State(s): State<AppState>, theme: Theme) -> AppResult<Response> {
                     .unwrap_or_default(),
                 result,
                 tone,
-                error: j.error.clone(),
+                error: j.error.as_deref().map(jobs::text),
                 details: j.stderr.clone().filter(|s| !s.is_empty()),
             }
         })

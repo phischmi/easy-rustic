@@ -1,35 +1,36 @@
 {% extends "base.html" %}
-{% block title %}Konfiguration importieren{% endblock %}
+{% block title %}{{ layout.t.imp_title }}{% endblock %}
 {% block content %}
+{% let t = layout.t %}
 <header class="page-head">
   <div>
-    <h1>Konfiguration importieren</h1>
-    <p class="muted">Prüfe, was übernommen wird. „Alles ersetzen“ überschreibt Quellen und Einstellungen; die Backups selbst bleiben unberührt.</p>
+    <h1>{{ t.imp_title }}</h1>
+    <p class="muted">{{ t.imp_intro }}</p>
   </div>
 </header>
 {% if let Some(e) = error %}
 <p class="alert" role="alert">{{ e }}</p>
-<p><a class="button" href="/einstellungen#konfiguration">Zurück</a></p>
+<p><a class="button" href="/einstellungen#konfiguration">{{ t.back }}</a></p>
 {% else %}
 {% for w in warnings %}<p class="banner banner-warn">{{ w }}</p>{% endfor %}
 <section class="card stack-s">
-  <h2>Quellen</h2>
+  <h2>{{ t.imp_sources }}</h2>
   <ul class="plain-list">
     {% for r in sources %}<li><strong>{{ r.0 }}</strong> <span class="muted small">{{ r.1 }}</span> <span class="pill tone-{{ r.3 }}">{{ r.2 }}</span></li>{% endfor %}
-    {% for n in removed %}<li><strong>{{ n }}</strong> <span class="pill tone-error">wird entfernt</span></li>{% endfor %}
-    {% if sources.is_empty() && removed.is_empty() %}<li class="muted">Keine Quellen.</li>{% endif %}
+    {% for n in removed %}<li><strong>{{ n }}</strong> <span class="pill tone-error">{{ t.imp_removed }}</span></li>{% endfor %}
+    {% if sources.is_empty() && removed.is_empty() %}<li class="muted">{{ t.imp_no_sources }}</li>{% endif %}
   </ul>
 </section>
 <section class="card stack-s">
-  <h2>Einstellungen</h2>
+  <h2>{{ t.nav_settings }}</h2>
   <dl class="kv-list">
     {% for r in settings %}<div><dt>{{ r.0 }}</dt><dd>{{ r.1 }}</dd></div>{% endfor %}
   </dl>
 </section>
 <form method="post" action="/einstellungen/import/anwenden" class="form-actions">
   <input type="hidden" name="toml" value="{{ toml }}">
-  <a class="button" href="/einstellungen#konfiguration">Abbrechen</a>
-  <button class="primary" type="submit">Alles ersetzen</button>
+  <a class="button" href="/einstellungen#konfiguration">{{ t.cancel }}</a>
+  <button class="primary" type="submit">{{ t.imp_apply }}</button>
 </form>
 {% endif %}
 {% endblock %}

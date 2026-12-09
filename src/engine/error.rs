@@ -2,7 +2,8 @@
 
 use std::time::Duration;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ErrorKind {
     RepoMissing,
     WrongPassword,
@@ -57,51 +58,9 @@ impl EngineError {
         )
     }
 
-    /// Problem and next step in plain German.
+    /// Problem and next step in plain language.
     pub fn friendly(&self) -> String {
-        let (problem, next) = match self.kind {
-            ErrorKind::RepoMissing => (
-                "Das Speicherziel ist noch nicht eingerichtet.",
-                "Richte es in der Übersicht mit „Speicherziel einrichten“ ein.",
-            ),
-            ErrorKind::WrongPassword => (
-                "Das Passwort für das Speicherziel passt nicht.",
-                "Prüfe das Secret hinter RUSTIC_PASSWORD_FILE und starte den Container neu.",
-            ),
-            ErrorKind::Incomplete => (
-                "Einige Dateien konnten nicht gelesen werden; der Rest ist gesichert.",
-                "Sieh in den Details nach, welche Dateien betroffen sind, und prüfe deren Zugriffsrechte.",
-            ),
-            ErrorKind::SourceMissing => (
-                "Der zu sichernde Ordner wurde nicht gefunden.",
-                "Prüfe, ob der Ordner in compose.yml unter volumes eingebunden ist.",
-            ),
-            ErrorKind::Unreachable => (
-                "Das Speicherziel ist nicht erreichbar.",
-                "Prüfe die Internetverbindung der NAS und die Adresse (samt Bucket) in RUSTIC_REPOSITORY.",
-            ),
-            ErrorKind::AccessDenied => (
-                "Das Speicherziel verweigert den Zugriff.",
-                "Prüfe die S3-Zugangsdaten (AWS_ACCESS_KEY_ID_FILE, AWS_SECRET_ACCESS_KEY_FILE).",
-            ),
-            ErrorKind::StorageFull => (
-                "Das Speicherziel ist voll.",
-                "Erhöhe das Kontingent beim Anbieter oder räume alte Stände auf.",
-            ),
-            ErrorKind::BadConfig => (
-                "Die Adresse des Speicherziels ist ungültig.",
-                "Prüfe RUSTIC_REPOSITORY, z. B. s3:https://s3.example.com/bucket/pfad.",
-            ),
-            ErrorKind::Damaged => (
-                "Die Prüfung hat Fehler im Speicherziel gefunden.",
-                "Die Details nennen sie. Sichere sofort neu und prüfe das Speicherziel mit restic check.",
-            ),
-            ErrorKind::Other => (
-                "rustic hat einen Fehler gemeldet.",
-                "Die Details unten nennen die Ursache. Versuche es danach erneut.",
-            ),
-        };
-        format!("{problem} {next}")
+        (crate::i18n::t().engine_error)(self.kind)
     }
 }
 

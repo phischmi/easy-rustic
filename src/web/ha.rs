@@ -16,6 +16,7 @@ use crate::{
     db,
     error::AppResult,
     ha::{self, Connection, Facts, entities},
+    i18n::t,
     settings::Settings,
 };
 
@@ -66,15 +67,17 @@ struct Page {
 }
 
 fn status_word(f: &Facts) -> &'static str {
+    let t = t();
     match f.status() {
-        "running" => "läuft",
-        "error" => "Fehler",
+        "running" => t.h_running,
+        "error" => t.ha_error,
         _ => "ok",
     }
 }
 
 pub fn rule_rows(s: &Settings) -> Vec<RuleRow> {
     let r = &s.ha.rules;
+    let t = t();
     let row = |key, on, before, value, unit, later| RuleRow {
         key,
         on,
@@ -87,15 +90,15 @@ pub fn rule_rows(s: &Settings) -> Vec<RuleRow> {
         row(
             "no_backup",
             r.no_backup,
-            "Kein erfolgreiches Backup seit",
+            t.rule_no_backup,
             r.no_backup_hours,
-            "Stunden",
+            t.rule_hours,
             None,
         ),
         row(
             "backup_failed",
             r.backup_failed,
-            "Ein Backup ist fehlgeschlagen",
+            t.rule_backup_failed,
             0,
             "",
             None,
@@ -103,31 +106,31 @@ pub fn rule_rows(s: &Settings) -> Vec<RuleRow> {
         row(
             "storage",
             r.storage,
-            "Speicher zu mehr als",
+            t.rule_storage,
             u32::from(r.storage_pct),
-            "% belegt",
+            t.rule_storage_unit,
             None,
         ),
         row(
             "restore_test_failed",
             r.restore_test_failed,
-            "Restore-Test fehlgeschlagen",
+            t.rule_restore_test,
             0,
             "",
-            Some("ab Meilenstein 4"),
+            Some(t.rule_later),
         ),
         row(
             "prune_overdue",
             r.prune_overdue,
-            "Aufräumen nicht gelaufen seit",
+            t.rule_prune,
             r.prune_days,
-            "Tagen",
+            t.rule_days,
             None,
         ),
         row(
             "rollover_triggered",
             r.rollover_triggered,
-            "Speichergrenze hat alte Stände gelöscht",
+            t.rule_rollover,
             0,
             "",
             None,
@@ -135,7 +138,7 @@ pub fn rule_rows(s: &Settings) -> Vec<RuleRow> {
         row(
             "rollover_blocked",
             r.rollover_blocked,
-            "Speichergrenze wegen auffällig großem Backup ausgesetzt",
+            t.rule_rollover_blocked,
             0,
             "",
             None,
@@ -143,7 +146,7 @@ pub fn rule_rows(s: &Settings) -> Vec<RuleRow> {
         row(
             "quota_too_small",
             r.quota_too_small,
-            "Kontingent reicht trotz Speichergrenze nicht",
+            t.rule_quota,
             0,
             "",
             None,
@@ -156,6 +159,8 @@ async fn page(State(st): State<AppState>, theme: Theme) -> AppResult<Response> {
     let f = Facts::collect(&st).await?;
     let reasons = ha::problems(&f, &s.ha.rules);
     let now = f.now;
+    let t = t();
+    let on_off = |b: bool| if b { t.ha_on } else { t.ha_off }.to_string();
     let storage = f
         .storage_pct()
         .map_or("–".into(), |p| format!("{} %", p.round() as u64));
@@ -164,21 +169,21 @@ async fn page(State(st): State<AppState>, theme: Theme) -> AppResult<Response> {
         .map(|e| {
             let value = match e.id {
                 "status" => status_word(&f).into(),
-                "problem" => if reasons.is_empty() { "aus" } else { "an" }.into(),
+                "problem" => on_off(!reasons.is_empty()),
                 "letztes_backup" => f
                     .last_ok_at
-                    .map_or("noch keins".into(), |t| fmt::when_lower(t, now)),
+                    .map_or(t.ha_none_yet.into(), |at| fmt::when_lower(at, now)),
                 "speicher_belegt" => storage.clone(),
                 "fortschritt" => f.progress_pct.map_or("–".into(), |p| format!("{p} %")),
-                "restore_test" => "noch nie".into(),
-                "backup_starten" => "Taste".into(),
-                "ransomware_verdacht" => if f.rollover_blocked { "an" } else { "aus" }.into(),
-                "kontingent_zu_klein" => if f.quota_too_small { "an" } else { "aus" }.into(),
-                _ => "aus".into(),
+                "restore_test" => t.ha_never.into(),
+                "backup_starten" => t.ha_button.into(),
+                "ransomware_verdacht" => on_off(f.rollover_blocked),
+                "kontingent_zu_klein" => on_off(f.quota_too_small),
+                _ => on_off(false),
             };
             EntityRow {
                 id: e.id,
-                label: e.name,
+                label: (e.name)(t),
                 entity_id: e.entity_id(),
                 value,
                 on: !s.ha.disabled.iter().any(|d| d == e.id),
@@ -186,8 +191,8 @@ async fn page(State(st): State<AppState>, theme: Theme) -> AppResult<Response> {
         })
         .collect();
     let last_publish = match *st.ha.last_publish.lock().unwrap() {
-        Some(t) => format!("letzte Meldung {}", fmt::ago(t, now)),
-        None => "noch keine Meldung gesendet".into(),
+        Some(at) => (t.ha_last_publish)(&fmt::ago(at, now)),
+        None => t.ha_no_publish.into(),
     };
     let page = Page {
         layout: Layout::new(&st, theme, "ha").await?,
@@ -201,16 +206,16 @@ async fn page(State(st): State<AppState>, theme: Theme) -> AppResult<Response> {
         rules: rule_rows(&s),
         problem_ids: format!("binary_sensor.{}_problem", crate::config::HA_KEY),
         preview_status: match f.status() {
-            "running" => "Backup läuft".into(),
-            "error" => "Fehler".into(),
+            "running" => t.ha_backup_running.into(),
+            "error" => t.ha_error.into(),
             _ => match f.last_ok_at {
-                Some(t) => format!("Gesichert · {}", fmt::when_lower(t, now)),
-                None => "Noch kein Backup".into(),
+                Some(at) => format!("{} · {}", t.src_ok, fmt::when_lower(at, now)),
+                None => t.st_no_backup.into(),
             },
         },
         preview_storage: storage,
         reasons: reasons.into_iter().map(|r| r.text).collect(),
-        automation: entities::example_automation(),
+        automation: entities::example_automation(t),
         test_active: st.ha.test_active(now),
     };
     Ok(Html(page.render()?).into_response())
@@ -301,7 +306,7 @@ pub async fn summary(st: &AppState) -> AppResult<HaSummary> {
     let f = Facts::collect(st).await?;
     let reasons = ha::problems(&f, &s.ha.rules);
     let (text, tone) = match st.ha.connection() {
-        Connection::Connected => ("Verbunden über MQTT".to_string(), "ok"),
+        Connection::Connected => (t().ha_connected_mqtt.to_string(), "ok"),
         other => connection_text(&other),
     };
     Ok(HaSummary {

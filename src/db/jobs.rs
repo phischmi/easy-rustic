@@ -97,6 +97,15 @@ pub struct Outcome {
     pub data_added: Option<u64>,
 }
 
+/// A stored result or error in the current language. Older entries were
+/// stored as German text and are shown as they are.
+pub fn text(stored: &str) -> String {
+    match serde_json::from_str::<crate::i18n::Msg>(stored) {
+        Ok(m) => (crate::i18n::t().msg)(&m),
+        Err(_) => stored.to_string(),
+    }
+}
+
 pub async fn finish_ok(db: &Db, id: i64, o: &Outcome) -> Result<()> {
     sqlx::query(
         "UPDATE jobs SET status = 'ok', finished_at = ?, snapshot_id = ?, files_processed = ?, \
@@ -131,9 +140,10 @@ pub async fn finish_failed(db: &Db, id: i64, error: &str, stderr: &str) -> Resul
 pub async fn fail_interrupted(db: &Db) -> Result<u64> {
     Ok(sqlx::query(
         "UPDATE jobs SET status = 'failed', finished_at = ?, \
-         error = 'Abgebrochen, weil der Container neu gestartet wurde.' WHERE status = 'running'",
+         error = ? WHERE status = 'running'",
     )
     .bind(now())
+    .bind(crate::i18n::Msg::Interrupted.store())
     .execute(db)
     .await?
     .rows_affected())

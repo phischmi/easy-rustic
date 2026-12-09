@@ -97,63 +97,42 @@ pub struct Checked {
     pub warnings: Vec<String>,
 }
 
-/// Parses and checks; errors are German and meant for the user.
+/// Parses and checks; errors are meant for the user.
 pub fn check(text: &str, root: &Path) -> Result<Checked, String> {
-    let c: Config = toml::from_str(text).map_err(|e| {
-        format!(
-            "Die Datei ist keine gültige easy-rustic-Konfiguration: {}",
-            e.message()
-        )
-    })?;
+    let t = crate::i18n::t();
+    let c: Config = toml::from_str(text).map_err(|e| (t.imp_invalid)(e.message()))?;
     if c.version != VERSION {
-        return Err(format!(
-            "Die Datei hat Version {}, diese easy-rustic-Version versteht nur Version {VERSION}.",
-            c.version
-        ));
+        return Err((t.imp_version)(c.version, VERSION));
     }
-    for (what, expr) in [
-        ("Backup-Zeitplan", &c.schedule),
-        ("Aufräum-Zeitplan", &c.cleanup_schedule),
-    ] {
+    for (cleanup, expr) in [(false, &c.schedule), (true, &c.cleanup_schedule)] {
         if scheduler::parse(expr).is_none() {
-            return Err(format!(
-                "Der {what} „{expr}“ ist kein gültiger Cron-Ausdruck."
-            ));
+            return Err((t.imp_cron)(cleanup, expr));
         }
     }
     if c.retention.daily == 0 {
-        return Err("Die Aufbewahrung muss mindestens einen täglichen Stand behalten.".into());
+        return Err(t.imp_daily.into());
     }
     let mut names = Vec::new();
     let mut warnings = Vec::new();
     for s in &c.sources {
         let name = s.name.trim();
         if name.is_empty() {
-            return Err("Eine Quelle hat keinen Namen.".into());
+            return Err(t.imp_no_name.into());
         }
         if names.contains(&name) {
-            return Err(format!("Die Quelle „{name}“ kommt doppelt vor."));
+            return Err((t.imp_twice)(name));
         }
         names.push(name);
         let p = Path::new(&s.path);
         let clean = p.is_absolute() && !p.components().any(|c| c == Component::ParentDir);
         if !clean || !p.starts_with(root) {
-            return Err(format!(
-                "Der Ordner von „{name}“ ({}) liegt außerhalb von {}.",
-                s.path,
-                root.display()
-            ));
+            return Err((t.imp_outside)(name, &s.path, &root.display().to_string()));
         }
         if s.subpath.split('/').any(|p| p == "..") {
-            return Err(format!(
-                "Der Unterordner von „{name}“ führt mit „..“ nach oben."
-            ));
+            return Err((t.imp_subpath)(name));
         }
         if !p.is_dir() {
-            warnings.push(format!(
-                "Den Ordner von „{name}“ gibt es hier nicht: {}. Die Quelle wird übernommen, ihre Backups schlagen aber fehl, bis der Ordner da ist.",
-                s.path
-            ));
+            warnings.push((t.imp_missing)(name, &s.path));
         }
     }
     Ok(Checked {

@@ -17,6 +17,7 @@ use crate::{
     db,
     error::AppResult,
     ha::Connection,
+    i18n::t,
     scheduler,
     settings::{DEFAULT_SCHEDULE, Settings},
     transfer,
@@ -59,11 +60,12 @@ struct PageQuery {
 }
 
 pub fn connection_text(c: &Connection) -> (String, &'static str) {
+    let t = crate::i18n::t();
     match c {
-        Connection::NotConfigured => ("Noch nicht eingerichtet".into(), "muted"),
-        Connection::Connecting => ("Verbindung wird aufgebaut …".into(), "info"),
-        Connection::Connected => ("Verbunden".into(), "ok"),
-        Connection::Failed(e) => (format!("Nicht verbunden: {e}"), "error"),
+        Connection::NotConfigured => (t.mq_not_set_up.into(), "muted"),
+        Connection::Connecting => (t.mq_connecting.into(), "info"),
+        Connection::Connected => (t.mq_connected.into(), "ok"),
+        Connection::Failed(e) => ((t.mq_failed)(e), "error"),
     }
 }
 
@@ -88,11 +90,8 @@ async fn page(
     let now = chrono::Utc::now();
     let daily = daily_time(&s.schedule);
     let next_run = match scheduler::next_run(&s.schedule, st.cfg.timezone, now) {
-        Some(t) => format!(
-            "Nächstes Backup: {}",
-            fmt::when(t.timestamp(), now.timestamp())
-        ),
-        None => "Der Zeitplan ist ungültig; es laufen keine automatischen Backups.".into(),
+        Some(at) => (t().set_next)(&fmt::when(at.timestamp(), now.timestamp())),
+        None => t().set_schedule_invalid.into(),
     };
     let page = Page {
         layout: Layout::new(&st, theme, "settings").await?,
@@ -123,18 +122,15 @@ fn failed(code: &str) -> Response {
 }
 
 fn error_text(code: &str) -> Option<String> {
-    let t = match code {
-        "port" => "Der Port muss eine Zahl zwischen 1 und 65535 sein, meist 1883.",
-        "bandbreite" => {
-            "Gib die Bandbreite als ganze Zahl in MBit/s an, z. B. 20, oder lass das Feld leer für unbegrenzt."
-        }
-        "host" => "Gib beim Broker nur den Namen oder die IP-Adresse an, z. B. 192.168.1.10.",
-        "cron" => {
-            "Der Cron-Ausdruck ist ungültig. Beispiel: „0 2 * * *“ für jede Nacht um 02:00 Uhr."
-        }
+    let t = t();
+    let text = match code {
+        "port" => t.set_err_port,
+        "bandbreite" => t.set_err_bandwidth,
+        "host" => t.set_err_host,
+        "cron" => t.set_err_cron,
         _ => return None,
     };
-    Some(t.into())
+    Some(text.into())
 }
 
 #[derive(Deserialize)]
@@ -150,6 +146,8 @@ struct MqttForm {
     clear_password: Option<String>,
     #[serde(default)]
     discovery_prefix: String,
+    #[serde(default)]
+    ha_lang: String,
 }
 
 async fn save_mqtt(State(st): State<AppState>, Form(f): Form<MqttForm>) -> AppResult<Response> {
@@ -188,6 +186,9 @@ async fn save_mqtt(State(st): State<AppState>, Form(f): Form<MqttForm>) -> AppRe
             } else {
                 prefix.to_string()
             };
+            if let Some(l) = crate::i18n::Lang::parse(&f.ha_lang) {
+                s.ha.lang = l;
+            }
         })
         .await?;
     Ok(back("mqtt"))
@@ -348,8 +349,7 @@ async fn import_preview(
         _ => None,
     };
     let Some(text) = text else {
-        page.error =
-            Some("Die Datei ließ sich nicht lesen. Wähle eine exportierte .toml-Datei.".into());
+        page.error = Some(t().imp_unreadable.into());
         return Ok(Html(page.render()?).into_response());
     };
     match transfer::check(&text, &st.cfg.sources_root) {
@@ -362,9 +362,9 @@ async fn import_preview(
                 .iter()
                 .map(|n| {
                     let (what, tone) = if old.iter().any(|o| o.name == n.name.trim()) {
-                        ("wird ersetzt", "info")
+                        (t().imp_replaced, "info")
                     } else {
-                        ("neu", "ok")
+                        (t().imp_new, "ok")
                     };
                     (n.name.trim().to_string(), n.path.clone(), what, tone)
                 })
@@ -375,48 +375,38 @@ async fn import_preview(
                 .map(|o| o.name)
                 .collect();
             let r = cfg.retention;
+            let t = t();
+            let list = |v: &[String]| {
+                if v.is_empty() {
+                    t.imp_none.to_string()
+                } else {
+                    v.join(", ")
+                }
+            };
             page.settings = vec![
                 ("Backup", scheduler::describe(&cfg.schedule)),
-                ("Aufräumen", scheduler::describe(&cfg.cleanup_schedule)),
+                (t.h_cleanup, scheduler::describe(&cfg.cleanup_schedule)),
                 (
-                    "Aufbewahrung",
-                    format!(
-                        "{} Tage, {} Wochen, {} Monate, {} Jahre",
-                        r.daily, r.weekly, r.monthly, r.yearly
-                    ),
+                    t.nav_retention,
+                    [(0, r.daily), (1, r.weekly), (2, r.monthly), (3, r.yearly)]
+                        .map(|(i, n)| (t.ret_amount)(i, n))
+                        .join(", "),
                 ),
                 (
-                    "Speichergrenze",
-                    if cfg.storage_limit { "an" } else { "aus" }.into(),
+                    t.h_rollover,
+                    if cfg.storage_limit { t.ha_on } else { t.ha_off }.into(),
                 ),
+                (t.imp_gaps, list(&cfg.gap_paths)),
                 (
-                    "Ordner-Hinweise",
-                    if cfg.gap_paths.is_empty() {
-                        "keine".into()
-                    } else {
-                        cfg.gap_paths.join(", ")
-                    },
-                ),
-                (
-                    "Bandbreite",
+                    t.set_bandwidth_short,
                     if cfg.bandwidth_mbit == 0 {
-                        "unbegrenzt".into()
+                        t.set_unlimited.into()
                     } else {
                         format!("{} MBit/s", cfg.bandwidth_mbit)
                     },
                 ),
-                (
-                    "Bei allen Quellen ausnehmen",
-                    if cfg.global_excludes.is_empty() {
-                        "nichts".into()
-                    } else {
-                        cfg.global_excludes.join(", ")
-                    },
-                ),
-                (
-                    "Home Assistant",
-                    "Problem-Regeln und ausgeblendete Entitäten".into(),
-                ),
+                (t.set_excludes, list(&cfg.global_excludes)),
+                ("Home Assistant", t.imp_ha.into()),
             ];
             page.warnings = c.warnings;
             page.toml = text;

@@ -1,15 +1,16 @@
 {% extends "base.html" %}
-{% block title %}Verlauf{% endblock %}
+{% block title %}{{ layout.t.h_title }}{% endblock %}
 {% block content %}
+{% let t = layout.t %}
 <header class="page-head">
   <div>
-    <h1>Verlauf</h1>
-    <p class="muted">Alle Backups und Aufgaben, die neuesten zuerst.</p>
+    <h1>{{ t.h_title }}</h1>
+    <p class="muted">{{ t.h_intro }}</p>
   </div>
 </header>
 <section class="card runs">
   {% if rows.is_empty() %}
-  <p class="muted">Noch nichts gelaufen.</p>
+  <p class="muted">{{ t.h_empty }}</p>
   {% else %}
   <ul>
     {% for r in rows %}
@@ -22,7 +23,7 @@
       </div>
       {% if let Some(e) = r.error %}
       <p class="history-error">{{ e }}</p>
-      {% if let Some(d) = r.details %}<details class="tech"><summary>Technische Details</summary><pre>{{ d }}</pre></details>{% endif %}
+      {% if let Some(d) = r.details %}<details class="tech"><summary>{{ t.tech_details }}</summary><pre>{{ d }}</pre></details>{% endif %}
       {% endif %}
     </li>
     {% endfor %}

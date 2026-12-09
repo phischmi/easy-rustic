@@ -13,6 +13,7 @@ use axum::{
 use serde::Deserialize;
 
 use super::{fmt, pages::Layout, theme::Theme};
+use crate::i18n::Tr;
 use crate::{
     app::AppState,
     db::{self, jobs, sources::Source},
@@ -67,6 +68,7 @@ fn badge(name: &str) -> String {
 
 async fn list(State(s): State<AppState>, theme: Theme) -> AppResult<Response> {
     let now = db::now();
+    let t = crate::i18n::t();
     let all = db::sources::all(&s.db).await?;
     let mut cards = Vec::new();
     let mut total = 0u64;
@@ -81,10 +83,10 @@ async fn list(State(s): State<AppState>, theme: Theme) -> AppResult<Response> {
             total += size.unwrap_or(0);
         }
         let (state, tone) = match (&last, src.enabled) {
-            (_, false) => ("Pausiert", "muted"),
-            (None, _) => ("Noch nie gesichert", "muted"),
-            (Some(j), _) if j.status == "failed" => ("Fehlgeschlagen", "error"),
-            _ => ("Gesichert", "ok"),
+            (_, false) => (t.src_paused, "muted"),
+            (None, _) => (t.src_never, "muted"),
+            (Some(j), _) if j.status == "failed" => (t.src_failed, "error"),
+            _ => (t.src_ok, "ok"),
         };
         let n = src.exclude_list().len();
         cards.push(Card {
@@ -92,7 +94,7 @@ async fn list(State(s): State<AppState>, theme: Theme) -> AppResult<Response> {
             badge: badge(&src.name),
             name: src.name.clone(),
             path: if src.snapshot_mode {
-                format!("neuester NAS-Snapshot in {}", src.stable_path())
+                (t.src_newest_in)(&src.stable_path())
             } else {
                 src.path.clone()
             },
@@ -100,26 +102,18 @@ async fn list(State(s): State<AppState>, theme: Theme) -> AppResult<Response> {
             size: size.map_or("–".into(), fmt::bytes),
             last: last
                 .and_then(|j| j.finished_at)
-                .map_or("–".into(), |t| fmt::when(t, now)),
-            excludes: match n {
-                0 => "keine".into(),
-                1 => "1 Muster".into(),
-                n => format!("{n} Muster"),
-            },
+                .map_or("–".into(), |at| fmt::when(at, now)),
+            excludes: (t.src_patterns)(n),
             state,
             tone,
         });
     }
     let enabled = all.iter().filter(|s| s.enabled).count();
     let settings = s.settings.get();
-    let summary = format!(
-        "{} · zusammen {} · {}",
-        match enabled {
-            1 => "1 Quelle".to_string(),
-            n => format!("{n} Quellen"),
-        },
-        fmt::bytes(total),
-        scheduler::describe(&settings.schedule)
+    let summary = (t.src_summary)(
+        enabled,
+        &fmt::bytes(total),
+        &scheduler::describe(&settings.schedule),
     );
     let gaps = settings
         .gap_paths
@@ -231,17 +225,15 @@ async fn edit_form(
 }
 
 fn validate(s: &AppState, f: &SourceForm) -> Result<String, String> {
+    let t = crate::i18n::t();
     if f.name.trim().is_empty() {
-        return Err("Gib der Quelle einen Namen, z. B. „Fotos“.".into());
+        return Err(t.src_err_name.into());
     }
     let Some(path) = inside(&s.cfg.sources_root, f.path.trim()) else {
-        return Err(format!(
-            "Der Ordner wurde nicht gefunden oder liegt außerhalb von {}. Wähle ihn im Ordner-Browser aus.",
-            s.cfg.sources_root.display()
-        ));
+        return Err((t.src_err_path)(&s.cfg.sources_root.display().to_string()));
     };
     if f.subpath.split('/').any(|p| p == "..") {
-        return Err("Der Unterordner darf nicht mit „..“ nach oben führen.".into());
+        return Err(t.src_err_subpath.into());
     }
     Ok(path.display().to_string())
 }
@@ -302,6 +294,7 @@ pub struct Crumb {
 #[derive(Template)]
 #[template(path = "_browser.html")]
 struct Browser {
+    t: &'static Tr,
     current: String,
     crumbs: Vec<Crumb>,
     dirs: Vec<Crumb>,
@@ -313,13 +306,11 @@ async fn browse(State(s): State<AppState>, Query(q): Query<BrowseQuery>) -> AppR
     let dir = inside(root, q.pfad.as_deref().unwrap_or("")).or_else(|| inside(root, ""));
     let Some(dir) = dir else {
         let b = Browser {
+            t: crate::i18n::t(),
             current: String::new(),
             crumbs: vec![],
             dirs: vec![],
-            error: Some(format!(
-                "{} ist nicht eingebunden. Binde deine Volumes in compose.yml darunter ein.",
-                root.display()
-            )),
+            error: Some((crate::i18n::t().src_err_root)(&root.display().to_string())),
         };
         return Ok(Html(b.render()?).into_response());
     };
@@ -350,10 +341,11 @@ async fn browse(State(s): State<AppState>, Query(q): Query<BrowseQuery>) -> AppR
         ),
         Err(e) => (
             vec![],
-            Some(format!("Der Ordner lässt sich nicht lesen: {e}")),
+            Some((crate::i18n::t().src_err_read)(&e.to_string())),
         ),
     };
     let b = Browser {
+        t: crate::i18n::t(),
         current: dir.display().to_string(),
         crumbs,
         dirs,

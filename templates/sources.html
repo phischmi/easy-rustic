@@ -1,35 +1,36 @@
 {% extends "base.html" %}
-{% block title %}Was wird gesichert?{% endblock %}
+{% block title %}{{ layout.t.nav_sources }}{% endblock %}
 {% block content %}
+{% let t = layout.t %}
 <header class="page-head">
   <div>
-    <h1>Was wird gesichert?</h1>
+    <h1>{{ t.nav_sources }}</h1>
     <p class="muted">{{ summary }}</p>
   </div>
-  <a class="button primary" href="/quellen/neu">+ Quelle hinzufügen</a>
+  <a class="button primary" href="/quellen/neu">+ {{ t.src_add }}</a>
 </header>
 
 {% for g in gaps %}
 <section class="banner banner-warn">
   <svg class="banner-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></svg>
   <div class="banner-body">
-    <strong>Nicht gesichert: {{ g }}</strong>
-    <span>Dieser Ordner gehört zu keiner Quelle. Fällt die NAS aus, ist er weg.</span>
+    <strong>{{ t.src_gap }} {{ g }}</strong>
+    <span>{{ t.src_gap_text }}</span>
   </div>
-  <a class="button outline-warn" href="/quellen/neu?pfad={{ g|urlencode }}">Als Quelle einrichten</a>
+  <a class="button outline-warn" href="/quellen/neu?pfad={{ g|urlencode }}">{{ t.src_gap_add }}</a>
 </section>
 {% endfor %}
 
 {% if cards.is_empty() %}
 <section class="card stack-s">
-  <h2>Noch keine Quelle</h2>
-  <p class="muted">Lege fest, welche Ordner gesichert werden. Du wählst sie aus den Ordnern, die in compose.yml eingebunden sind.</p>
-  <p><a class="button primary" href="/quellen/neu">Erste Quelle anlegen</a></p>
+  <h2>{{ t.src_none }}</h2>
+  <p class="muted">{{ t.src_none_text }}</p>
+  <p><a class="button primary" href="/quellen/neu">{{ t.src_first }}</a></p>
 </section>
 {% else %}
 <section class="source-grid">
   {% for c in cards %}
-  <a class="card source-card" href="/quellen/{{ c.id }}" aria-label="{{ c.name }} bearbeiten">
+  <a class="card source-card" href="/quellen/{{ c.id }}" aria-label="{{ c.name }}: {{ t.edit }}">
     <div class="source-head">
       <span class="source-badge" aria-hidden="true">{{ c.badge }}</span>
       <div class="source-title">
@@ -40,9 +41,9 @@
     </div>
     {% if !c.description.is_empty() %}<p class="source-desc">{{ c.description }}</p>{% endif %}
     <dl class="source-facts">
-      <div><dt>Größe</dt><dd>{{ c.size }}</dd></div>
-      <div><dt>Zuletzt</dt><dd>{{ c.last }}</dd></div>
-      <div><dt>Ausnahmen</dt><dd>{{ c.excludes }}</dd></div>
+      <div><dt>{{ t.src_size }}</dt><dd>{{ c.size }}</dd></div>
+      <div><dt>{{ t.src_last }}</dt><dd>{{ c.last }}</dd></div>
+      <div><dt>{{ t.src_excludes }}</dt><dd>{{ c.excludes }}</dd></div>
     </dl>
   </a>
   {% endfor %}

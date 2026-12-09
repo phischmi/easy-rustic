@@ -165,6 +165,8 @@ fn form_urlencoded(s: &str) -> String {
 #[derive(Template)]
 #[template(path = "login.html")]
 struct LoginPage {
+    t: &'static crate::i18n::Tr,
+    lang: crate::i18n::Lang,
     theme: Theme,
     error: Option<String>,
     next: String,
@@ -176,7 +178,14 @@ fn render(
     next: String,
     status: StatusCode,
 ) -> AppResult<Response> {
-    let html = LoginPage { theme, error, next }.render()?;
+    let html = LoginPage {
+        t: crate::i18n::t(),
+        lang: crate::i18n::lang(),
+        theme,
+        error,
+        next,
+    }
+    .render()?;
     Ok((status, Html(html)).into_response())
 }
 
@@ -215,10 +224,7 @@ pub async fn login_post(
 ) -> AppResult<Response> {
     let next = safe_next(f.next.as_deref());
     if let Some(secs) = s.login.locked_for() {
-        let msg = format!(
-            "Zu viele Fehlversuche. Bitte in {} Minuten erneut versuchen.",
-            secs.div_ceil(60)
-        );
+        let msg = (crate::i18n::t().login_locked)(secs.div_ceil(60));
         return render(theme, Some(msg), next, StatusCode::TOO_MANY_REQUESTS);
     }
     let phc = s.cfg.admin_password_hash.0.clone();
@@ -229,7 +235,7 @@ pub async fn login_post(
         s.login.record_failure();
         tracing::warn!("failed login");
         tokio::time::sleep(FAIL_DELAY).await;
-        let msg = "Das Passwort stimmt nicht. Versuche es noch einmal.".to_string();
+        let msg = crate::i18n::t().login_failed.to_string();
         return render(theme, Some(msg), next, StatusCode::UNAUTHORIZED);
     }
     s.login.reset();

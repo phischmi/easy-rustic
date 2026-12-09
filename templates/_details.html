@@ -1,5 +1,5 @@
 <div class="stack">
-<section class="metrics" aria-label="Kennzahlen">
+<section class="metrics" aria-label="{{ t.ov_metrics }}">
   {% for m in details.metrics %}
   <div class="card metric">
     <span class="muted small">{{ m.label }}</span>
@@ -10,15 +10,15 @@
 </section>
 <div class="row">
   <section class="card runs">
-    <div class="card-head"><h2>Letzte Backups</h2><a class="card-link" href="/verlauf">Alle anzeigen</a></div>
+    <div class="card-head"><h2>{{ t.ov_recent }}</h2><a class="card-link" href="/verlauf">{{ t.show_all }}</a></div>
     {% if details.runs.is_empty() %}
-    <p class="muted">Noch keine Backups gelaufen.</p>
+    <p class="muted">{{ t.ov_no_runs }}</p>
     {% else %}
     <ul>
       {% for r in details.runs %}
       <li>
         <span class="dot dot-{{ r.tone }}" aria-hidden="true"></span>
-        <span class="run-when">{{ r.when }}{% if r.tone == "error" %}<span class="visually-hidden"> (fehlgeschlagen)</span>{% endif %}</span>
+        <span class="run-when">{{ r.when }}{% if r.tone == "error" %}<span class="visually-hidden"> ({{ t.failed }})</span>{% endif %}</span>
         <span class="muted run-dur">{{ r.dur }}</span>
         <span class="muted run-size">{{ r.size }}</span>
       </li>
@@ -35,11 +35,11 @@
       </div>
     </div>
     {% if let Some(p) = details.ha.problem %}
-    <p class="alert small">Gemeldetes Problem: {{ p }}</p>
+    <p class="alert small">{{ t.ov_reported_problem }} {{ p }}</p>
     {% else %}
-    <p class="muted">Kein Problem gemeldet. Home Assistant meldet sich, wenn ein Backup ausbleibt oder fehlschlägt.</p>
+    <p class="muted">{{ t.ov_no_problem }}</p>
     {% endif %}
-    <a class="card-link" href="/home-assistant">Zur Home-Assistant-Seite</a>
+    <a class="card-link" href="/home-assistant">{{ t.ov_to_ha }}</a>
   </section>
 </div>
 </div>

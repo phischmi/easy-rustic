@@ -16,7 +16,17 @@ every commit: restic verifies and restores what easy-rustic wrote.
 > restoring files (browse, search, download, ZIP), retention with a weekly cleanup, the storage limit
 > and configuration export/import. Next up: Postgres dumps and automatic restore tests (M4).
 
-The UI is in German.
+The UI is in German and English.
+
+## Languages
+
+Each browser picks its own language: the switch at the bottom of the sidebar, otherwise the browser's
+language, otherwise German. Texts sent to Home Assistant (entity names, problem messages) use the
+language set under **Settings → Home Assistant (MQTT)**; the entity ids stay the same in every language.
+
+To add a language, copy `src/i18n/en.rs`, translate it and add a variant to `Lang` in
+`src/i18n/mod.rs`. A missing text is a compile error. Texts with numbers or names are functions, so
+plurals and word order are up to each language.
 
 ## Setup
 
@@ -34,10 +44,10 @@ The UI is in German.
    Without the repository password the backups can't be read. Store it in your password manager as well.
 
 2. **compose.yml.** Start from [compose.yml](compose.yml): repository URL, mounts, domain.
-3. `docker compose up -d`, open the page, sign in, click **Speicherziel einrichten** once (this creates
+3. `docker compose up -d`, open the page, sign in, click **Set up storage target** once (this creates
    the repository).
-4. Under **Was wird gesichert?** add your folders, under **Einstellungen** enter your MQTT broker and
-   the backup time, then click **Jetzt sichern** once.
+4. Under **What is backed up?** add your folders, under **Settings** enter your MQTT broker and
+   the backup time, then click **Back up now** once.
 
 ## Configuration
 
@@ -92,7 +102,7 @@ for 36 hours, the backup fails rather than silently saving an old state.
 
 ## Bandwidth
 
-Under **Einstellungen → Bandbreite zum Speicherziel** you can cap the transfer rate to the storage target
+Under **Settings → Bandwidth to the storage target** you can cap the transfer rate to the storage target
 in Mbit/s, so the first large upload does not fill your line. It applies in both directions (also to
 restores and downloads) and only to S3 targets. A running backup keeps its rate; a change applies to the
 next one.
@@ -100,10 +110,10 @@ next one.
 ## Excludes
 
 Each source has its own exclude patterns, one per line (`*.tmp`, `**/Cache`). Patterns under
-**Einstellungen → Bei allen Quellen ausnehmen** apply to every source; by default `.DS_Store`, `._*`
+**Settings → Exclude for all sources** apply to every source; by default `.DS_Store`, `._*`
 and `Thumbs.db`. A pattern without `/` matches in every folder.
 
-Under **Einstellungen → Nicht gesicherte Ordner** you can list folders that should be backed up (for
+Under **Settings → Show folders not backed up** you can list folders that should be backed up (for
 example the VM images). As long as no source contains them, the sources page warns about them.
 
 ## Home Assistant
@@ -112,7 +122,7 @@ easy-rustic announces itself through MQTT Discovery; no YAML in Home Assistant i
 
 1. In Home Assistant, install the Mosquitto add-on and the MQTT integration, and create a user for
    easy-rustic (Settings → People → Users, or the add-on's login list).
-2. In easy-rustic under **Einstellungen**, enter the broker (Home Assistant's IP address, port 1883),
+2. In easy-rustic under **Settings**, enter the broker (Home Assistant's IP address, port 1883),
    the user and the password. The password is stored in the database under `/data` and never shown;
    if you prefer a Docker secret, set `EASY_RUSTIC_MQTT_PASSWORD_FILE` instead.
 3. The device **easy-rustic** appears in Home Assistant with these entities:
@@ -130,7 +140,7 @@ easy-rustic announces itself through MQTT Discovery; no YAML in Home Assistant i
 | `binary_sensor.rustic_kontingent_zu_klein` | quota too small despite the storage limit |
 
 The **Home Assistant** page lets you switch entities off and set when the problem sensor turns on (no
-backup for 36 hours, a failed backup, storage above 80 %, …). **Testmeldung senden** turns it on for a
+backup for 36 hours, a failed backup, storage above 80 %, …). **Send test message** turns it on for a
 minute so you can check your automation; the page also has an example automation to copy.
 
 If the broker is unreachable, backups keep running; easy-rustic reconnects on its own. When the
@@ -138,7 +148,7 @@ container stops, the entities show as unavailable.
 
 ## Restoring files
 
-**Datei zurückholen** shows one point in time per day. Pick one, open folders or search by name (the
+**Restore files** shows one point in time per day. Pick one, open folders or search by name (the
 file list of a state is read once and kept in the database), tick files or folders and press
 **Zurückholen**. They go into a new folder below `/restore`, e.g.
 `/restore/2026-12-09_1430/sources/volume1/Fotos/…`; nothing is ever overwritten. A single file can be
@@ -146,8 +156,8 @@ downloaded directly, a folder as a ZIP. Restoring to the original place comes la
 
 ## Retention, cleanup and storage limit
 
-**Aufbewahrung** has three presets (Sparsam 7 days/6 months, Ausgewogen 14 days/8 weeks/12 months,
-Gründlich 30 days/26 weeks/24 months/5 years) and fine tuning per rule; the page shows the matching
+**Retention** has three presets (Lean 7 days/6 months, Balanced 14 days/8 weeks/12 months,
+Thorough 30 days/26 weeks/24 months/5 years) and fine tuning per rule; the page shows the matching
 `restic forget` command. The cleanup (forget, prune, integrity check) runs every Sunday at 04:00; a run
 missed while the container was down is made up. Home Assistant can report when it has not run for
 14 days.
@@ -162,7 +172,7 @@ history.
 
 ## Configuration file
 
-Under **Einstellungen → Konfiguration als Datei** you can export sources, schedules, retention, Home
+Under **Settings → Configuration as a file** you can export sources, schedules, retention, Home
 Assistant rules and the warning folders as TOML, and import such a file on another installation.
 Passwords and MQTT settings are not part of it. An import shows a preview first and then replaces
 everything; sources with the same name keep their history.

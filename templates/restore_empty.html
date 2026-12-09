@@ -1,10 +1,11 @@
 {% extends "base.html" %}
-{% block title %}Datei zurückholen{% endblock %}
+{% block title %}{{ layout.t.nav_restore }}{% endblock %}
 {% block content %}
-<header class="page-head"><div><h1>Datei zurückholen</h1></div></header>
+{% let t = layout.t %}
+<header class="page-head"><div><h1>{{ t.nav_restore }}</h1></div></header>
 <section class="card stack-s">
-  <h2>Noch nichts zum Zurückholen</h2>
-  <p class="muted">Sobald das erste Backup gelaufen ist, findest du hier jeden gesicherten Stand.</p>
-  <p><a class="button primary" href="/">Zur Übersicht</a></p>
+  <h2>{{ t.rs_empty }}</h2>
+  <p class="muted">{{ t.rs_empty_text }}</p>
+  <p><a class="button primary" href="/">{{ t.to_overview }}</a></p>
 </section>
 {% endblock %}

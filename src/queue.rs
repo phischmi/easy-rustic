@@ -13,10 +13,10 @@ use crate::{
         self, Db,
         jobs::{self, Job, Outcome},
     },
-    engine::{BackupEngine, BackupSource, EngineError, Progress, RepoState},
+    engine::{BackupEngine, BackupSource, EngineError, ErrorKind, Progress, RepoState},
+    i18n::Msg,
     rollover,
     settings::Settings,
-    web::fmt,
 };
 
 /// Parameters of a restore job.
@@ -58,23 +58,30 @@ struct Inner {
 }
 
 struct Failure {
-    message: String,
+    msg: Msg,
     stderr: String,
+}
+
+impl From<Msg> for Failure {
+    fn from(msg: Msg) -> Self {
+        Failure {
+            msg,
+            stderr: String::new(),
+        }
+    }
 }
 
 impl From<anyhow::Error> for Failure {
     fn from(e: anyhow::Error) -> Self {
         match e.downcast::<EngineError>() {
             Ok(e) => Failure {
-                message: e.friendly(),
+                msg: Msg::Engine { kind: e.kind },
                 stderr: e.details,
             },
-            Err(e) => Failure {
-                message: format!(
-                    "Unerwarteter Fehler: {e:#}. Versuche es erneut; hilft das nicht, steht mehr im Log."
-                ),
-                stderr: String::new(),
-            },
+            Err(e) => Msg::Unexpected {
+                error: format!("{e:#}"),
+            }
+            .into(),
         }
     }
 }
@@ -210,16 +217,13 @@ impl Queue {
 
         let result = tokio::select! {
             r = self.execute(&job) => r,
-            _ = shutdown.cancelled() => Err(Failure {
-                message: "Abgebrochen, weil der Container gestoppt wurde. Starte das Backup erneut.".into(),
-                stderr: String::new(),
-            }),
+            _ = shutdown.cancelled() => Err(Msg::Stopped.into()),
         };
 
         let db = &self.inner.db;
         let saved = match &result {
             Ok(o) => jobs::finish_ok(db, job.id, o).await,
-            Err(f) => jobs::finish_failed(db, job.id, &f.message, &f.stderr).await,
+            Err(f) => jobs::finish_failed(db, job.id, &f.msg.store(), &f.stderr).await,
         };
         if let Err(e) = saved {
             tracing::error!(error = ?e, id = job.id, "saving job result");
@@ -230,7 +234,7 @@ impl Queue {
                 *self.inner.repo.write().unwrap() = RepoState::Ready;
             }
             Err(f) => {
-                tracing::warn!(id = job.id, error = %f.message, "job failed");
+                tracing::warn!(id = job.id, error = ?f.msg, "job failed");
                 if !shutdown.is_cancelled() {
                     self.check_repo().await;
                 }
@@ -267,39 +271,32 @@ impl Queue {
                 self.refresh().await?;
                 Ok(empty)
             }
-            other => Err(Failure {
-                message: format!("Unbekannte Aufgabe „{other}“."),
-                stderr: String::new(),
-            }),
+            other => Err(Msg::UnknownJob { kind: other.into() }.into()),
         }
     }
 
     async fn backup(&self, job: &Job) -> Result<Outcome, Failure> {
-        let fail = |message: String| Failure {
-            message,
-            stderr: String::new(),
-        };
         let source = match job.source_id {
             Some(id) => db::sources::get(&self.inner.db, id).await?,
             None => None,
         }
-        .ok_or_else(|| fail("Diese Quelle gibt es nicht mehr.".into()))?;
-        let mut src = resolve_source(&source).map_err(fail)?;
+        .ok_or(Msg::SourceGone)?;
+        let mut src = resolve_source(&source)?;
         let global = self.settings().await.global_excludes;
         src.excludes.splice(0..0, global);
         if source.snapshot_mode {
             check_snapshot_fresh(&self.inner.db, source.id, &src.path)
                 .await
                 .map_err(|e| match e {
-                    SnapshotCheck::Stale(msg) => fail(msg),
+                    SnapshotCheck::Stale(msg) => Failure::from(msg),
                     SnapshotCheck::Db(e) => Failure::from(e),
                 })?;
         }
         if matches!(self.repo_state(), RepoState::Missing) {
-            return Err(fail(
-                "Das Speicherziel ist noch nicht eingerichtet. Richte es in der Übersicht mit „Speicherziel einrichten“ ein."
-                    .into(),
-            ));
+            return Err(Msg::Engine {
+                kind: ErrorKind::RepoMissing,
+            }
+            .into());
         }
 
         let (tx, forward) = self.forward_progress();
@@ -348,10 +345,7 @@ impl Queue {
             .payload
             .as_deref()
             .and_then(|p| serde_json::from_str(p).ok())
-            .ok_or_else(|| Failure {
-                message: "Der Auftrag zum Zurückholen ist unvollständig.".into(),
-                stderr: String::new(),
-            })?;
+            .ok_or(Msg::RestoreIncomplete)?;
         let (tx, forward) = self.forward_progress();
         let result = self
             .inner
@@ -364,7 +358,12 @@ impl Queue {
         Ok(Outcome {
             files_processed: Some(sum.files),
             bytes_processed: Some(sum.bytes),
-            result: Some(format!("Liegt in {}", req.dest.display())),
+            result: Some(
+                Msg::RestoredTo {
+                    dest: req.dest.display().to_string(),
+                }
+                .store(),
+            ),
             ..Default::default()
         })
     }
@@ -380,16 +379,14 @@ impl Queue {
         let freed = engine.prune().await?;
         engine.check().await?;
         self.refresh().await?;
-        let states = match gone.len() {
-            0 => "Keine alten Stände zu entfernen".to_string(),
-            1 => "1 alter Stand entfernt".to_string(),
-            n => format!("{n} alte Stände entfernt"),
-        };
         Ok(Outcome {
-            result: Some(format!(
-                "{states}, {} freigegeben, Integrität geprüft",
-                fmt::bytes(freed)
-            )),
+            result: Some(
+                Msg::Cleaned {
+                    removed: gone.len(),
+                    freed,
+                }
+                .store(),
+            ),
             ..Default::default()
         })
     }
@@ -400,9 +397,9 @@ impl Queue {
         let Some(quota) = self.inner.quota else {
             return Ok(Outcome::default());
         };
-        let done = |text: &str| {
+        let done = |msg: Msg| {
             Ok(Outcome {
-                result: Some(text.to_string()),
+                result: Some(msg.store()),
                 ..Default::default()
             })
         };
@@ -416,7 +413,7 @@ impl Queue {
                 state.too_many = false;
                 rollover::store(db, &state).await?;
             }
-            return done("Genug Platz, nichts zu tun");
+            return done(Msg::EnoughSpace);
         }
         let since: i64 = sqlx::query_scalar(
             "SELECT coalesce(max(id), 0) FROM jobs WHERE kind = 'rollover' AND status = 'ok' AND id < ?",
@@ -429,9 +426,7 @@ impl Queue {
             tracing::warn!("storage limit held back: suspiciously large backup");
             state.blocked = true;
             rollover::store(db, &state).await?;
-            return done(
-                "Ausgesetzt: Das letzte Backup war auffällig groß, darum wurde nichts gelöscht",
-            );
+            return done(Msg::RolloverHeld);
         }
         state.blocked = false;
 
@@ -449,10 +444,9 @@ impl Queue {
             );
             state.too_small = false;
             rollover::store(db, &state).await?;
-            return done(&format!(
-                "Abgebrochen: Es müssten mehr als {} alte Stände gelöscht werden. Nichts gelöscht",
-                rollover::MAX_DELETE
-            ));
+            return done(Msg::RolloverTooMany {
+                max: rollover::MAX_DELETE,
+            });
         }
         // Smallest number of oldest states whose removal frees enough.
         let mut k = cands.len();
@@ -483,15 +477,11 @@ impl Queue {
         let after = engine.stats().await?.stored_bytes;
         state.too_small = rollover::over(after, quota, rollover::START_PCT);
         rollover::store(db, &state).await?;
-        let mut text = match k {
-            0 => "Keine alten Stände, die gelöscht werden dürfen".to_string(),
-            1 => format!("1 alter Stand gelöscht, {} frei", fmt::bytes(freed)),
-            n => format!("{n} alte Stände gelöscht, {} frei", fmt::bytes(freed)),
-        };
-        if state.too_small {
-            text.push_str(". Das Kontingent reicht trotzdem nicht");
-        }
-        done(&text)
+        done(Msg::RolloverDone {
+            removed: k,
+            freed,
+            too_small: state.too_small,
+        })
     }
 
     /// Store current repository figures.
@@ -515,7 +505,7 @@ impl Queue {
 const MAX_SNAPSHOT_AGE: i64 = 36 * 3600;
 
 enum SnapshotCheck {
-    Stale(String),
+    Stale(Msg),
     Db(anyhow::Error),
 }
 
@@ -549,10 +539,10 @@ async fn check_snapshot_fresh(
     }
     let age = now - seen.since;
     if age > MAX_SNAPSHOT_AGE {
-        return Err(SnapshotCheck::Stale(format!(
-            "Seit {} Stunden ist kein neuer NAS-Snapshot dazugekommen (neuester: {current}). Prüfe, ob die NAS noch täglich Snapshots anlegt.",
-            age / 3600
-        )));
+        return Err(SnapshotCheck::Stale(Msg::SnapshotStale {
+            hours: age / 3600,
+            newest: current,
+        }));
     }
     Ok(())
 }
@@ -560,12 +550,8 @@ async fn check_snapshot_fresh(
 /// The folder to read and the path to record. In snapshot mode that is the
 /// newest NAS snapshot, recorded under the stable source path so the
 /// previous backup is found as parent.
-fn resolve_source(source: &db::sources::Source) -> Result<BackupSource, String> {
-    let missing = |p: &str| {
-        format!(
-            "Der Ordner {p} wurde nicht gefunden. Prüfe, ob er in compose.yml unter volumes eingebunden ist."
-        )
-    };
+fn resolve_source(source: &db::sources::Source) -> Result<BackupSource, Msg> {
+    let missing = |p: &str| Msg::FolderMissing { path: p.into() };
     let excludes = source.exclude_list();
     if !source.snapshot_mode {
         if std::fs::metadata(&source.path).is_err() {
@@ -579,11 +565,8 @@ fn resolve_source(source: &db::sources::Source) -> Result<BackupSource, String> 
     }
     let newest = crate::sources::newest_snapshot(std::path::Path::new(&source.path))
         .map_err(|_| missing(&source.path))?
-        .ok_or_else(|| {
-            format!(
-                "Im Ordner {} liegt kein NAS-Snapshot. Prüfe, ob die NAS Snapshots anlegt und der richtige Ordner gewählt ist.",
-                source.path
-            )
+        .ok_or_else(|| Msg::NoSnapshot {
+            path: source.path.clone(),
         })?;
     let sub = source.subpath.trim_matches('/');
     let path = if sub.is_empty() {

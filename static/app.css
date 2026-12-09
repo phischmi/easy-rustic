@@ -96,12 +96,12 @@ input[type="password"] {
 .sidebar-foot { margin-top: auto; padding-top: 32px; display: flex; flex-direction: column; gap: 12px; }
 .storage { margin: 0 4px; padding: 16px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
 .storage-name { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
-.theme-switch { display: flex; margin: 0 4px; padding: 3px; gap: 2px; border-radius: 10px; background: var(--surface-2); }
-.theme-switch button {
+.theme-switch, .lang-switch { display: flex; margin: 0 4px; padding: 3px; gap: 2px; border-radius: 10px; background: var(--surface-2); }
+.theme-switch button, .lang-switch button {
   flex: 1; min-height: 44px; border: 0; border-radius: 8px; background: none;
   color: var(--text-muted); font-size: 13px; font-weight: 500;
 }
-.theme-switch button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: 0 0 0 1px var(--border-strong); }
+.theme-switch button[aria-pressed="true"], .lang-switch button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: 0 0 0 1px var(--border-strong); }
 
 .content { flex: 1; min-width: 0; max-width: 1280px; padding: 40px clamp(16px, 4vw, 56px); display: flex; flex-direction: column; gap: 28px; }
 .page-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; }
@@ -234,7 +234,7 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 legend { padding: 0; margin-bottom: 6px; }
 fieldset.field { gap: 10px; }
 .hint { font-size: 13px; color: var(--text-muted); font-weight: 400; }
-input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), textarea {
+input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), textarea, select {
   min-height: 44px; padding: 10px 12px; border-radius: 10px; width: 100%;
   border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--text); font: inherit;
 }

@@ -3,13 +3,16 @@
 use serde_json::{Value, json};
 
 use super::{Facts, Reason};
-use crate::config::{APP, HA_KEY};
+use crate::{
+    config::{APP, HA_KEY},
+    i18n::Tr,
+};
 
 pub struct Entity {
     /// Suffix of the entity id: `sensor.<HA_KEY>_<id>`.
     pub id: &'static str,
     pub component: &'static str,
-    pub name: &'static str,
+    pub name: fn(&Tr) -> &'static str,
     /// Extra discovery fields.
     config: fn() -> Value,
 }
@@ -18,7 +21,7 @@ pub const ENTITIES: &[Entity] = &[
     Entity {
         id: "status",
         component: "sensor",
-        name: "Status",
+        name: |t| t.ent_status,
         config: || {
             json!({"device_class": "enum", "options": ["ok", "running", "error"],
                    "state_topic": topic("status"), "icon": "mdi:cloud-check"})
@@ -27,7 +30,7 @@ pub const ENTITIES: &[Entity] = &[
     Entity {
         id: "problem",
         component: "binary_sensor",
-        name: "Problem",
+        name: |t| t.ent_problem,
         config: || {
             json!({"device_class": "problem", "state_topic": topic("problem"),
                    "json_attributes_topic": topic("problem/attributes")})
@@ -36,13 +39,13 @@ pub const ENTITIES: &[Entity] = &[
     Entity {
         id: "letztes_backup",
         component: "sensor",
-        name: "Letztes erfolgreiches Backup",
+        name: |t| t.ent_last_backup,
         config: || json!({"device_class": "timestamp", "state_topic": topic("last_backup")}),
     },
     Entity {
         id: "speicher_belegt",
         component: "sensor",
-        name: "Speicher belegt",
+        name: |t| t.storage_used,
         config: || {
             json!({"unit_of_measurement": "%", "state_class": "measurement",
                    "state_topic": topic("storage"), "icon": "mdi:database",
@@ -52,7 +55,7 @@ pub const ENTITIES: &[Entity] = &[
     Entity {
         id: "fortschritt",
         component: "sensor",
-        name: "Fortschritt",
+        name: |t| t.progress,
         config: || {
             json!({"unit_of_measurement": "%", "state_topic": topic("progress"),
                    "icon": "mdi:progress-upload"})
@@ -61,7 +64,7 @@ pub const ENTITIES: &[Entity] = &[
     Entity {
         id: "restore_test",
         component: "sensor",
-        name: "Letzter Restore-Test",
+        name: |t| t.m_restore_test,
         config: || {
             json!({"device_class": "enum", "options": ["passed", "failed", "never"],
                    "state_topic": topic("restore_test"), "icon": "mdi:backup-restore",
@@ -71,7 +74,7 @@ pub const ENTITIES: &[Entity] = &[
     Entity {
         id: "backup_starten",
         component: "button",
-        name: "Backup jetzt starten",
+        name: |t| t.ent_backup_button,
         config: || {
             json!({"command_topic": command_topic(), "payload_press": "PRESS",
                    "icon": "mdi:play"})
@@ -80,13 +83,13 @@ pub const ENTITIES: &[Entity] = &[
     Entity {
         id: "ransomware_verdacht",
         component: "binary_sensor",
-        name: "Auffällig großes Backup",
+        name: |t| t.ent_suspicious,
         config: || json!({"device_class": "problem", "state_topic": topic("suspicious_backup")}),
     },
     Entity {
         id: "kontingent_zu_klein",
         component: "binary_sensor",
-        name: "Kontingent zu klein",
+        name: |t| t.ent_quota,
         config: || json!({"device_class": "problem", "state_topic": topic("quota_too_small")}),
     },
 ];
@@ -121,12 +124,12 @@ impl Entity {
         )
     }
 
-    pub fn discovery(&self, configuration_url: Option<&str>) -> Value {
+    pub fn discovery(&self, configuration_url: Option<&str>, t: &Tr) -> Value {
         let mut device = json!({
             "identifiers": [node_id()],
             "name": APP,
             "manufacturer": APP,
-            "model": format!("Backup mit {}", crate::engine::RUSTIC_VERSION),
+            "model": (t.ent_model)(crate::engine::RUSTIC_VERSION),
             "sw_version": env!("CARGO_PKG_VERSION"),
         });
         if let Some(url) = configuration_url {
@@ -134,7 +137,7 @@ impl Entity {
         }
         let mut c = (self.config)();
         let m = c.as_object_mut().expect("entity config is an object");
-        m.insert("name".into(), json!(self.name));
+        m.insert("name".into(), json!((self.name)(t)));
         m.insert(
             "unique_id".into(),
             json!(format!("{}_{}", node_id(), self.id)),
@@ -200,18 +203,19 @@ pub fn progress_payload(f: &Facts) -> String {
 }
 
 /// Automation for the HA page: notify when the problem sensor turns on.
-pub fn example_automation() -> String {
+pub fn example_automation(t: &Tr) -> String {
     let problem = format!("binary_sensor.{HA_KEY}_problem");
+    let [alias, replace, title] = t.ha_automation;
     format!(
-        r#"alias: "{APP}: Backup-Problem melden"
+        r#"alias: "{APP}: {alias}"
 triggers:
   - trigger: state
     entity_id: {problem}
     to: "on"
 actions:
-  - action: notify.notify  # durch deinen Benachrichtigungsdienst ersetzen
+  - action: notify.notify  # {replace}
     data:
-      title: "Backup braucht Aufmerksamkeit"
+      title: "{title}"
       message: >-
         {{{{ state_attr('{problem}', 'messages') | join(', ') }}}}
 mode: single
@@ -226,7 +230,7 @@ mod tests {
     #[test]
     fn discovery_has_ids_and_device() {
         let e = &ENTITIES[0];
-        let d = e.discovery(Some("https://backup.example.com"));
+        let d = e.discovery(Some("https://backup.example.com"), crate::i18n::t());
         assert_eq!(d["default_entity_id"], "sensor.rustic_status");
         assert_eq!(d["unique_id"], "easy_rustic_status");
         assert_eq!(d["availability_topic"], "rustic/availability");
@@ -269,7 +273,7 @@ mod tests {
 
     #[test]
     fn automation_mentions_problem_sensor() {
-        let y = example_automation();
+        let y = example_automation(crate::i18n::t());
         assert!(y.contains("entity_id: binary_sensor.rustic_problem"));
         assert!(y.contains("{{ state_attr('binary_sensor.rustic_problem', 'messages')"));
     }

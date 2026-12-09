@@ -27,8 +27,16 @@ pub enum Connection {
     NotConfigured,
     Connecting,
     Connected,
-    /// Last error, in German.
-    Failed(String),
+    Failed(MqttError),
+}
+
+/// Why the broker connection failed, with the client's own message.
+#[derive(Debug, Clone, PartialEq)]
+pub enum MqttError {
+    Credentials,
+    Refused(String),
+    Unreachable(String),
+    Other(String),
 }
 
 /// Shared between the MQTT task and the UI.
@@ -155,82 +163,52 @@ pub struct Reason {
 /// Problem rules that apply now. The restore-test rule has no data yet
 /// (milestone 4).
 pub fn problems(f: &Facts, r: &Rules) -> Vec<Reason> {
+    let t = crate::i18n::t();
     let mut out = Vec::new();
     let mut add = |code, text: String| out.push(Reason { code, text });
     if f.test {
-        add("test", "Testmeldung aus easy-rustic".into());
+        add("test", t.pr_test.into());
     }
     if r.no_backup
-        && let Some(t) = f.stale_since
-        && f.now - t > i64::from(r.no_backup_hours) * 3600
+        && let Some(since) = f.stale_since
+        && f.now - since > i64::from(r.no_backup_hours) * 3600
     {
-        add(
-            "no_backup",
-            format!(
-                "Kein erfolgreiches Backup seit {} Stunden",
-                (f.now - t) / 3600
-            ),
-        );
+        add("no_backup", (t.pr_no_backup)((f.now - since) / 3600));
     }
     if r.backup_failed && f.last_backup_failed {
-        add(
-            "backup_failed",
-            "Das letzte Backup ist fehlgeschlagen".into(),
-        );
+        add("backup_failed", t.pr_backup_failed.into());
     }
     if r.storage
         && let Some(p) = f.storage_pct()
         && p > f64::from(r.storage_pct)
     {
-        add(
-            "storage",
-            format!("Speicher zu {} % belegt", p.round() as u64),
-        );
+        add("storage", (t.pr_storage)(p.round() as u64));
     }
     if r.prune_overdue
-        && let Some(t) = f.cleanup_since
-        && f.now - t > i64::from(r.prune_days) * 86_400
+        && let Some(since) = f.cleanup_since
+        && f.now - since > i64::from(r.prune_days) * 86_400
     {
         add(
             "prune_overdue",
-            format!("Seit {} Tagen nicht aufgeräumt", (f.now - t) / 86_400),
+            (t.pr_prune_overdue)((f.now - since) / 86_400),
         );
     }
     if r.rollover_triggered
         && let Some(last) = &f.last_rollover
         && f.now - last.at < ROLLOVER_NOTICE_SECONDS
     {
-        add(
-            "rollover_triggered",
-            format!(
-                "Die Speichergrenze hat {} gelöscht",
-                if last.removed == 1 {
-                    "1 alten Stand".to_string()
-                } else {
-                    format!("{} alte Stände", last.removed)
-                }
-            ),
-        );
+        add("rollover_triggered", (t.pr_rollover)(last.removed));
     }
     if r.rollover_blocked && f.rollover_blocked {
-        add(
-            "rollover_blocked",
-            "Auffällig großes Backup: Die Speichergrenze löscht nichts".into(),
-        );
+        add("rollover_blocked", t.pr_rollover_blocked.into());
     }
     if r.quota_too_small && f.quota_too_small {
-        add(
-            "quota_too_small",
-            "Das Kontingent reicht trotz Speichergrenze nicht".into(),
-        );
+        add("quota_too_small", t.pr_quota_too_small.into());
     }
     if r.quota_too_small && f.rollover_too_many {
         add(
             "rollover_too_many",
-            format!(
-                "Die Speichergrenze müsste mehr als {} alte Stände löschen und hat abgebrochen",
-                crate::rollover::MAX_DELETE
-            ),
+            (t.pr_rollover_too_many)(crate::rollover::MAX_DELETE),
         );
     }
     out

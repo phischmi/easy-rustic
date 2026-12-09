@@ -70,10 +70,9 @@ pub fn describe(expr: &str) -> String {
         && m < 60
         && h < 24
     {
-        let when = if h < 6 { "jede Nacht" } else { "täglich" };
-        return format!("{when} um {h:02}:{m:02} Uhr");
+        return (crate::i18n::t().sched_daily)(h < 6, &format!("{h:02}:{m:02}"));
     }
-    format!("nach Zeitplan „{}“", expr.trim())
+    (crate::i18n::t().sched_cron)(expr.trim())
 }
 
 pub async fn run(

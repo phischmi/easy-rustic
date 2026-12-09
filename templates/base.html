@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de"{% if let Some(t) = layout.theme.attr() %} data-theme="{{ t }}"{% endif %}>
+<html lang="{{ layout.lang.code() }}"{% if let Some(th) = layout.theme.attr() %} data-theme="{{ th }}"{% endif %}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -14,32 +14,35 @@
 </head>
 <body>
 <div class="shell">
-  <nav class="sidebar" aria-label="Hauptnavigation">
+  <nav class="sidebar" aria-label="{{ layout.t.nav_main }}">
     <a class="brand" href="/">
       <span class="brand-mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/></svg></span>
       <span>{{ layout.app }}</span>
     </a>
     <div class="nav-links">
-      <a href="/" {% if layout.nav == "overview" %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Übersicht</a>
-      <a href="/quellen" {% if layout.nav == "sources" %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Was wird gesichert?</a>
-      <a href="/zurueckholen" {% if layout.nav == "restore" %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>Datei zurückholen</a>
-      <a href="/aufbewahrung" {% if layout.nav == "retention" %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Aufbewahrung</a>
+      <a href="/" {% if layout.nav == "overview" %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>{{ layout.t.nav_overview }}</a>
+      <a href="/quellen" {% if layout.nav == "sources" %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>{{ layout.t.nav_sources }}</a>
+      <a href="/zurueckholen" {% if layout.nav == "restore" %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>{{ layout.t.nav_restore }}</a>
+      <a href="/aufbewahrung" {% if layout.nav == "retention" %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>{{ layout.t.nav_retention }}</a>
       <a href="/home-assistant" {% if layout.nav == "ha" %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></svg>Home Assistant</a>
     </div>
     <div class="sidebar-foot">
       <div class="storage" hx-get="/fragmente/speicher" hx-trigger="every 60s" hx-swap="outerHTML">{% include "_storage_inner.html" %}</div>
-      <a class="nav-settings" href="/einstellungen" {% if layout.nav == "settings" %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Einstellungen</a>
-      <form class="theme-switch" method="post" action="/theme" aria-label="Darstellung">
-        <button type="submit" name="theme" value="system" aria-pressed="{% if layout.theme.is("system") %}true{% else %}false{% endif %}">System</button>
-        <button type="submit" name="theme" value="light" aria-pressed="{% if layout.theme.is("light") %}true{% else %}false{% endif %}">Hell</button>
-        <button type="submit" name="theme" value="dark" aria-pressed="{% if layout.theme.is("dark") %}true{% else %}false{% endif %}">Dunkel</button>
+      <a class="nav-settings" href="/einstellungen" {% if layout.nav == "settings" %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>{{ layout.t.nav_settings }}</a>
+      <form class="theme-switch" method="post" action="/theme" aria-label="{{ layout.t.theme_label }}">
+        <button type="submit" name="theme" value="system" aria-pressed="{% if layout.theme.is("system") %}true{% else %}false{% endif %}">{{ layout.t.theme_system }}</button>
+        <button type="submit" name="theme" value="light" aria-pressed="{% if layout.theme.is("light") %}true{% else %}false{% endif %}">{{ layout.t.theme_light }}</button>
+        <button type="submit" name="theme" value="dark" aria-pressed="{% if layout.theme.is("dark") %}true{% else %}false{% endif %}">{{ layout.t.theme_dark }}</button>
       </form>
-      <form method="post" action="/logout"><button class="link-button" type="submit">Abmelden</button></form>
+      <form class="lang-switch" method="post" action="/sprache" aria-label="{{ layout.t.lang_label }}">
+        {% for l in crate::i18n::Lang::ALL %}<button type="submit" name="lang" value="{{ l.code() }}" lang="{{ l.code() }}" title="{{ l.name() }}" aria-pressed="{% if l.code() == layout.lang.code() %}true{% else %}false{% endif %}">{{ l.code()|upper }}</button>{% endfor %}
+      </form>
+      <form method="post" action="/logout"><button class="link-button" type="submit">{{ layout.t.logout }}</button></form>
     </div>
   </nav>
   <main class="content">
     {% block content %}{% endblock %}
-    <footer class="foot muted small">{{ layout.app }} {{ crate::web::ASSET_VERSION }} · <a href="{{ crate::web::SOURCE_URL }}" rel="noopener">Quellcode</a> · AGPL-3.0</footer>
+    <footer class="foot muted small">{{ layout.app }} {{ crate::web::ASSET_VERSION }} · <a href="{{ crate::web::SOURCE_URL }}" rel="noopener">{{ layout.t.source_code }}</a> · AGPL-3.0</footer>
   </main>
 </div>
 </body>
