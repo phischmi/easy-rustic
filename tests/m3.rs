@@ -110,6 +110,7 @@ async fn add_source(s: &AppState, name: &str, path: &Path) {
             enabled: true,
             snapshot_mode: false,
             subpath: String::new(),
+            snapshot_pattern: String::new(),
         },
     )
     .await
@@ -576,5 +577,76 @@ async fn storage_limit_keeps_the_floor_and_stops_on_a_mass_backup() {
     assert_eq!(fake.live().len(), before + 1, "the floor stays");
     let limit = rollover::load(&state.db).await.unwrap();
     assert!(limit.too_small, "{limit:?}");
+    shutdown.cancel();
+}
+
+// ---------------------------------------------------------------------------
+// Excludes for all sources and the snapshot name filter
+
+#[tokio::test(flavor = "multi_thread")]
+async fn global_excludes_and_snapshot_pattern() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path().join("repo");
+    let rustic = common::rustic_config(repo.to_str().unwrap(), "pw", &dir.path().join("cache"));
+    let state = common::state(dir.path(), rustic).await;
+    let shutdown = CancellationToken::new();
+    tokio::spawn(state.queue.clone().run(shutdown.clone()));
+    state
+        .queue
+        .enqueue(jobs::KIND_INIT, "Speicherziel")
+        .await
+        .unwrap();
+    wait_idle(&state).await;
+
+    // Snapshot folder with a dated snapshot and a manual one that sorts higher.
+    let snaps = dir.path().join("@snapshots");
+    for (name, file) in [("2026-12-09", "echt.txt"), ("zz-manuell", "falsch.txt")] {
+        let d = snaps.join(name).join("Ordner");
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join(file), b"x").unwrap();
+        std::fs::write(d.join(".DS_Store"), b"x").unwrap();
+        std::fs::write(d.join("notiz.tmp"), b"x").unwrap();
+    }
+    db::sources::save(
+        &state.db,
+        &Source {
+            id: 0,
+            name: "Snap".into(),
+            path: snaps.display().to_string(),
+            description: String::new(),
+            excludes: "*.tmp".into(),
+            enabled: true,
+            snapshot_mode: true,
+            subpath: String::new(),
+            snapshot_pattern: r"^\d{4}-\d{2}-\d{2}$".into(),
+        },
+    )
+    .await
+    .unwrap();
+    state.queue.backup_all().await.unwrap();
+    wait_idle(&state).await;
+    let job = &jobs::recent(&state.db, jobs::KIND_BACKUP, 1).await.unwrap()[0];
+    assert_eq!(job.status, "ok", "{:?}", job.error);
+
+    let snap = job.snapshot_id.clone().unwrap();
+    let names: Vec<String> = state
+        .queue
+        .engine()
+        .walk(&snap)
+        .await
+        .unwrap()
+        .iter()
+        .map(|e| e.name().to_string())
+        .collect();
+    assert!(names.contains(&"echt.txt".to_string()), "{names:?}");
+    assert!(
+        !names.contains(&"falsch.txt".to_string()),
+        "pattern skips the manual snapshot"
+    );
+    assert!(
+        !names.contains(&".DS_Store".to_string()),
+        "global exclude, any depth"
+    );
+    assert!(!names.contains(&"notiz.tmp".to_string()), "source exclude");
     shutdown.cancel();
 }

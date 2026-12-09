@@ -88,7 +88,15 @@ Snapshots der NAS**: each backup then takes the newest snapshot (plus an optiona
 `Fotos`). It is recorded under the folder's fixed path, so every backup builds on the previous one
 even though the snapshot's name changes daily. "Newest" means the highest name in natural order
 (dates and counters sort correctly); the form shows which one that is. If no new snapshot appears
-for 36 hours, the backup fails rather than silently saving an old state.
+for 36 hours, the backup fails rather than silently saving an old state. If the folder also holds
+other folders (manual snapshots, say), give a regular expression for the names to consider, e.g.
+`^\d{4}-\d{2}-\d{2}`.
+
+## Excludes
+
+Each source has its own exclude patterns, one per line (`*.tmp`, `**/Cache`). Patterns under
+**Einstellungen → Bei allen Quellen ausnehmen** apply to every source; by default `.DS_Store`, `._*`
+and `Thumbs.db`. A pattern without `/` matches in every folder.
 
 Under **Einstellungen → Nicht gesicherte Ordner** you can list folders that should be backed up (for
 example the VM images). As long as no source contains them, the sources page warns about them.

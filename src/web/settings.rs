@@ -28,6 +28,7 @@ pub fn routes() -> Router<AppState> {
         .route("/einstellungen/mqtt", post(save_mqtt))
         .route("/einstellungen/zeitplan", post(save_schedule))
         .route("/einstellungen/luecken", post(save_gaps))
+        .route("/einstellungen/ausnahmen", post(save_excludes))
         .route("/einstellungen/export", get(export))
         .route("/einstellungen/import", post(import_preview))
         .route("/einstellungen/import/anwenden", post(import_apply))
@@ -47,6 +48,7 @@ struct Page {
     custom: bool,
     next_run: String,
     gaps: String,
+    excludes: String,
 }
 
 #[derive(Deserialize)]
@@ -105,6 +107,7 @@ async fn page(
         daily_time: daily.unwrap_or_else(|| "02:00".into()),
         next_run,
         gaps: s.gap_paths.join("\n"),
+        excludes: s.global_excludes.join("\n"),
         s,
     };
     Ok(Html(page.render()?).into_response())
@@ -236,6 +239,27 @@ async fn save_gaps(State(st): State<AppState>, Form(f): Form<GapsForm>) -> AppRe
     Ok(back("luecken"))
 }
 
+#[derive(Deserialize)]
+struct ExcludesForm {
+    #[serde(default)]
+    excludes: String,
+}
+
+async fn save_excludes(
+    State(st): State<AppState>,
+    Form(f): Form<ExcludesForm>,
+) -> AppResult<Response> {
+    let list = f
+        .excludes
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(String::from)
+        .collect();
+    st.settings.update(|s| s.global_excludes = list).await?;
+    Ok(back("ausnahmen"))
+}
+
 async fn export(State(st): State<AppState>) -> AppResult<Response> {
     let now = db::now();
     let text = transfer::export(&st.db, &st.settings, &fmt::when(now, now)).await?;
@@ -344,6 +368,14 @@ async fn import_preview(
                         "keine".into()
                     } else {
                         cfg.gap_paths.join(", ")
+                    },
+                ),
+                (
+                    "Bei allen Quellen ausnehmen",
+                    if cfg.global_excludes.is_empty() {
+                        "nichts".into()
+                    } else {
+                        cfg.global_excludes.join(", ")
                     },
                 ),
                 (

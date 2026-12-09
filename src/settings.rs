@@ -9,6 +9,8 @@ use crate::{config::Secret, db, engine::Retention};
 
 pub const KEY: &str = "app";
 pub const DEFAULT_SCHEDULE: &str = "0 2 * * *";
+/// System clutter of macOS and Windows.
+pub const DEFAULT_EXCLUDES: [&str; 3] = [".DS_Store", "._*", "Thumbs.db"];
 /// Sundays 04:00.
 pub const DEFAULT_CLEANUP_SCHEDULE: &str = "0 4 * * 0";
 
@@ -51,6 +53,8 @@ pub struct Settings {
     pub schedule: String,
     /// Paths shown as "not backed up" unless a source covers them.
     pub gap_paths: Vec<String>,
+    /// Exclude patterns for every source, before the source's own.
+    pub global_excludes: Vec<String>,
     pub ha: HaSettings,
     pub retention: Retention,
     /// Cron expression for forget, prune and check.
@@ -65,6 +69,7 @@ impl Default for Settings {
             mqtt: MqttSettings::default(),
             schedule: DEFAULT_SCHEDULE.into(),
             gap_paths: Vec::new(),
+            global_excludes: DEFAULT_EXCLUDES.iter().map(|s| s.to_string()).collect(),
             ha: HaSettings::default(),
             retention: PRESETS[1].1,
             cleanup_schedule: DEFAULT_CLEANUP_SCHEDULE.into(),

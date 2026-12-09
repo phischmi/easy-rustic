@@ -155,6 +155,8 @@ pub struct SourceForm {
     excludes: String,
     #[serde(default)]
     subpath: String,
+    #[serde(default)]
+    snapshot_pattern: String,
     snapshot_mode: Option<String>,
     enabled: Option<String>,
 }
@@ -167,6 +169,7 @@ struct FormPage {
     error: Option<String>,
     root: String,
     newest: Option<String>,
+    global_excludes: String,
 }
 
 async fn render_form(
@@ -175,13 +178,14 @@ async fn render_form(
     source: Source,
     error: Option<String>,
 ) -> AppResult<Response> {
-    let newest = if source.snapshot_mode && !source.path.is_empty() {
-        newest_snapshot(FsPath::new(&source.path))
-            .ok()
-            .flatten()
-            .map(|p| p.display().to_string())
-    } else {
-        None
+    let newest = match source.snapshot_regex() {
+        Ok(re) if source.snapshot_mode && !source.path.is_empty() => {
+            newest_snapshot(FsPath::new(&source.path), re.as_ref())
+                .ok()
+                .flatten()
+                .map(|p| p.display().to_string())
+        }
+        _ => None,
     };
     let page = FormPage {
         layout: Layout::new(s, theme, "sources").await?,
@@ -189,6 +193,7 @@ async fn render_form(
         error,
         root: s.cfg.sources_root.display().to_string(),
         newest,
+        global_excludes: s.settings.get().global_excludes.join("  "),
     };
     Ok(Html(page.render()?).into_response())
 }
@@ -241,6 +246,12 @@ fn validate(s: &AppState, f: &SourceForm) -> Result<String, String> {
     if f.subpath.split('/').any(|p| p == "..") {
         return Err("Der Unterordner darf nicht mit „..“ nach oben führen.".into());
     }
+    let p = f.snapshot_pattern.trim();
+    if !p.is_empty() && regex::Regex::new(p).is_err() {
+        return Err(format!(
+            "Das Muster „{p}“ ist kein gültiger regulärer Ausdruck. Beispiel: ^\\d{{4}}-\\d{{2}}-\\d{{2}} für Namen, die mit einem Datum beginnen."
+        ));
+    }
     Ok(path.display().to_string())
 }
 
@@ -254,6 +265,7 @@ async fn save_source(s: &AppState, theme: Theme, id: i64, f: SourceForm) -> AppR
         enabled: f.enabled.is_some(),
         snapshot_mode: f.snapshot_mode.is_some(),
         subpath: f.subpath.trim().trim_matches('/').to_string(),
+        snapshot_pattern: f.snapshot_pattern.trim().to_string(),
     };
     match validate(s, &f) {
         Ok(path) => source.path = path,

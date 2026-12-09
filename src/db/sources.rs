@@ -16,6 +16,8 @@ pub struct Source {
     pub snapshot_mode: bool,
     /// Folder inside the snapshot, empty for all of it.
     pub subpath: String,
+    /// Regex for snapshot folder names, empty for all.
+    pub snapshot_pattern: String,
 }
 
 impl Source {
@@ -26,6 +28,17 @@ impl Source {
             .filter(|l| !l.is_empty())
             .map(String::from)
             .collect()
+    }
+
+    /// The compiled snapshot name filter; the error is German.
+    pub fn snapshot_regex(&self) -> Result<Option<regex::Regex>, String> {
+        let p = self.snapshot_pattern.trim();
+        if p.is_empty() {
+            return Ok(None);
+        }
+        regex::Regex::new(p)
+            .map(Some)
+            .map_err(|_| format!("Das Muster „{p}“ ist kein gültiger regulärer Ausdruck."))
     }
 
     /// The path as stored in snapshots: stable even when the NAS snapshot
@@ -40,7 +53,8 @@ impl Source {
     }
 }
 
-const COLS: &str = "id, name, path, description, excludes, enabled, snapshot_mode, subpath";
+const COLS: &str =
+    "id, name, path, description, excludes, enabled, snapshot_mode, subpath, snapshot_pattern";
 
 pub async fn all(db: &Db) -> Result<Vec<Source>> {
     Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -68,7 +82,7 @@ pub async fn save(db: &Db, s: &Source) -> Result<i64> {
     if s.id == 0 {
         let id = sqlx::query_scalar(
             "INSERT INTO sources (name, path, description, excludes, enabled, snapshot_mode, \
-             subpath, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+             subpath, snapshot_pattern, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
         )
         .bind(&s.name)
         .bind(&s.path)
@@ -77,6 +91,7 @@ pub async fn save(db: &Db, s: &Source) -> Result<i64> {
         .bind(s.enabled)
         .bind(s.snapshot_mode)
         .bind(&s.subpath)
+        .bind(&s.snapshot_pattern)
         .bind(now())
         .fetch_one(db)
         .await?;
@@ -84,7 +99,7 @@ pub async fn save(db: &Db, s: &Source) -> Result<i64> {
     }
     sqlx::query(
         "UPDATE sources SET name = ?, path = ?, description = ?, excludes = ?, enabled = ?, \
-         snapshot_mode = ?, subpath = ? WHERE id = ?",
+         snapshot_mode = ?, subpath = ?, snapshot_pattern = ? WHERE id = ?",
     )
     .bind(&s.name)
     .bind(&s.path)
@@ -93,6 +108,7 @@ pub async fn save(db: &Db, s: &Source) -> Result<i64> {
     .bind(s.enabled)
     .bind(s.snapshot_mode)
     .bind(&s.subpath)
+    .bind(&s.snapshot_pattern)
     .bind(s.id)
     .execute(db)
     .await?;

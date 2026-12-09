@@ -284,7 +284,9 @@ impl Queue {
             None => None,
         }
         .ok_or_else(|| fail("Diese Quelle gibt es nicht mehr.".into()))?;
-        let src = resolve_source(&source).map_err(fail)?;
+        let mut src = resolve_source(&source).map_err(fail)?;
+        let global = self.settings().await.global_excludes;
+        src.excludes.splice(0..0, global);
         if source.snapshot_mode {
             check_snapshot_fresh(&self.inner.db, source.id, &src.path)
                 .await
@@ -558,13 +560,19 @@ fn resolve_source(source: &db::sources::Source) -> Result<BackupSource, String> 
             excludes,
         });
     }
-    let newest = crate::sources::newest_snapshot(std::path::Path::new(&source.path))
+    let pattern = source.snapshot_regex()?;
+    let newest = crate::sources::newest_snapshot(std::path::Path::new(&source.path), pattern.as_ref())
         .map_err(|_| missing(&source.path))?
-        .ok_or_else(|| {
-            format!(
+        .ok_or_else(|| match &pattern {
+            None => format!(
                 "Im Ordner {} liegt kein NAS-Snapshot. Prüfe, ob die NAS Snapshots anlegt und der richtige Ordner gewählt ist.",
                 source.path
-            )
+            ),
+            Some(re) => format!(
+                "Im Ordner {} liegt kein NAS-Snapshot, dessen Name auf „{}“ passt. Prüfe das Muster bei der Quelle.",
+                source.path,
+                re.as_str()
+            ),
         })?;
     let sub = source.subpath.trim_matches('/');
     let path = if sub.is_empty() {

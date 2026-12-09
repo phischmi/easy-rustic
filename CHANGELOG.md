@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.1
+
+- NAS-snapshot sources take an optional regular expression: only snapshot folders whose name matches
+  count when picking the newest one.
+- Exclude patterns for all sources in the settings, by default `.DS_Store`, `._*` and `Thumbs.db`.
+  They are part of the configuration export.
+
 ## 0.3.0 – Milestone 3: restore, retention, storage limit
 
 - „Datei zurückholen“: one point in time per day (with time, weekly or monthly state), folder browser
