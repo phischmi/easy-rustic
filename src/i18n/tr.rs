@@ -320,7 +320,6 @@ pub struct Tr {
     pub preset_desc: [&'static str; 3],
     pub ret_rules: [&'static str; 4],
     pub weekdays_full: [&'static str; 7],
-    pub month_year: fn(usize, i32) -> String,
     pub sched_weekly: fn(usize, &str) -> String,
     pub ret_estimate: fn(usize, &str, bool) -> String,
     pub ret_amount: fn(usize, u32) -> String,

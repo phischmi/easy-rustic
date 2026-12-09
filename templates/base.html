@@ -29,6 +29,10 @@
     <div class="sidebar-foot">
       <div class="storage" hx-get="/fragmente/speicher" hx-trigger="every 60s" hx-swap="outerHTML">{% include "_storage_inner.html" %}</div>
       <a class="nav-settings" href="/einstellungen" {% if layout.nav == "settings" %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>{{ layout.t.nav_settings }}</a>
+    </div>
+  </nav>
+  <div class="main">
+    <header class="topbar">
       <form class="theme-switch" method="post" action="/theme" aria-label="{{ layout.t.theme_label }}">
         <button type="submit" name="theme" value="system" aria-pressed="{% if layout.theme.is("system") %}true{% else %}false{% endif %}">{{ layout.t.theme_system }}</button>
         <button type="submit" name="theme" value="light" aria-pressed="{% if layout.theme.is("light") %}true{% else %}false{% endif %}">{{ layout.t.theme_light }}</button>
@@ -37,13 +41,13 @@
       <form class="lang-switch" method="post" action="/sprache" aria-label="{{ layout.t.lang_label }}">
         {% for l in crate::i18n::Lang::ALL %}<button type="submit" name="lang" value="{{ l.code() }}" lang="{{ l.code() }}" title="{{ l.name() }}" aria-pressed="{% if l.code() == layout.lang.code() %}true{% else %}false{% endif %}">{{ l.code()|upper }}</button>{% endfor %}
       </form>
-      <form method="post" action="/logout"><button class="link-button" type="submit">{{ layout.t.logout }}</button></form>
-    </div>
-  </nav>
-  <main class="content">
-    {% block content %}{% endblock %}
-    <footer class="foot muted small">{{ layout.app }} {{ crate::web::ASSET_VERSION }} · <a href="{{ crate::web::SOURCE_URL }}" rel="noopener">{{ layout.t.source_code }}</a> · AGPL-3.0</footer>
-  </main>
+      <form method="post" action="/logout"><button class="logout" type="submit">{{ layout.t.logout }}</button></form>
+    </header>
+    <main class="content">
+      {% block content %}{% endblock %}
+      <footer class="foot muted small">{{ layout.app }} {{ crate::web::ASSET_VERSION }} · <a href="{{ crate::web::SOURCE_URL }}" rel="noopener">{{ layout.t.source_code }}</a> · AGPL-3.0</footer>
+    </main>
+  </div>
 </div>
 </body>
 </html>

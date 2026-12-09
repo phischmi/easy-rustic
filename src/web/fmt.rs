@@ -132,12 +132,6 @@ pub fn date(ts: i64, now: i64) -> String {
     (t().date)(d.day(), d.month0() as usize, year)
 }
 
-/// `Juni 2027`
-pub fn month_year(ts: i64) -> String {
-    let d = local(ts);
-    (t().month_year)(d.month0() as usize, d.year())
-}
-
 /// `vor 3 Tagen`
 pub fn ago(ts: i64, now: i64) -> String {
     (t().ago)((now - ts).max(0))

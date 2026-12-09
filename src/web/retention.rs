@@ -82,6 +82,17 @@ pub fn long_run(keep: Retention, now: i64) -> (usize, i64) {
     (k.len(), k.last().copied().unwrap_or(now))
 }
 
+/// How far back the points in time reach, named by the longest rule
+/// ("6 months"), so it matches the preset descriptions.
+fn span(keep: Retention) -> String {
+    let rules = [keep.daily, keep.weekly, keep.monthly, keep.yearly];
+    let unit = rules.iter().rposition(|n| *n > 0).unwrap_or(0);
+    match (unit, rules[unit]) {
+        (2, m) if m % 12 == 0 => (t().ret_amount)(3, m / 12),
+        (u, n) => (t().ret_amount)(u, n),
+    }
+}
+
 /// States that would go now, over all sources.
 fn would_remove(snaps: &[Snapshot], keep: Retention) -> usize {
     let mut groups: BTreeMap<(&str, &[String]), Vec<i64>> = BTreeMap::new();
@@ -125,7 +136,7 @@ struct Page {
     rules: Vec<RuleView>,
     command: String,
     points: usize,
-    oldest: String,
+    span: String,
     remove_now: usize,
     stored: Option<(String, String, u8)>,
     changed: bool,
@@ -199,12 +210,12 @@ async fn page(
         .iter()
         .enumerate()
         .map(|(i, p)| {
-            let (n, oldest) = long_run(*p, now);
+            let (n, _) = long_run(*p, now);
             PresetView {
                 index: i,
                 name: t.presets[i],
                 desc: t.preset_desc[i],
-                est: (t.ret_estimate)(n, &fmt::month_year(oldest), i == 1),
+                est: (t.ret_estimate)(n, &span(*p), i == 1),
                 current: *p == keep,
             }
         })
@@ -224,7 +235,7 @@ async fn page(
         rule(2, "m", keep.monthly, 0, LIMITS[2]),
         rule(3, "y", keep.yearly, 0, LIMITS[3]),
     ];
-    let (points, oldest) = long_run(keep, now);
+    let (points, _) = long_run(keep, now);
     let snaps = snapshots::all(&s.db).await?;
     let stats = db::stats::latest(&s.db).await?;
     let quota = s.cfg.storage_quota_bytes;
@@ -303,7 +314,7 @@ async fn page(
         presets,
         rules,
         points,
-        oldest: fmt::month_year(oldest),
+        span: span(keep),
         remove_now: would_remove(&snaps, keep),
         stored,
         changed,
@@ -406,6 +417,12 @@ mod tests {
             yearly: 0,
         };
         assert_eq!(would_remove(&snaps, keep), 6);
+    }
+
+    #[test]
+    fn span_names_the_longest_rule() {
+        let spans: Vec<String> = PRESETS.iter().map(|p| span(*p)).collect();
+        assert_eq!(spans, ["6 Monate", "1 Jahr", "5 Jahre"]);
     }
 
     #[test]
