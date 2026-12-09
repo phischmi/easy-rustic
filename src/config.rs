@@ -40,8 +40,7 @@ pub struct Config {
     pub timezone: chrono_tz::Tz,
     pub log_json: bool,
     pub storage_quota_bytes: Option<u64>,
-    /// Shown in the sidebar; defaults to the repository host.
-    /// `None` for a local folder.
+    /// Shown in the sidebar instead of the repository host.
     pub target_name: Option<String>,
     /// Folder backed up when no source exists yet (M1: the only source).
     pub default_source: Option<PathBuf>,
@@ -53,7 +52,52 @@ pub struct Config {
     pub public_url: Option<String>,
     /// Overrides the MQTT password stored in the UI.
     pub mqtt_password: Option<Secret>,
-    pub rustic: RusticConfig,
+    pub cache_dir: PathBuf,
+    /// Fixed host name for snapshots; the container's own changes on recreate.
+    pub snapshot_host: String,
+    /// Bandwidth limit in Mbit/s, kept in step with the settings.
+    pub bandwidth_mbit: std::sync::Arc<std::sync::atomic::AtomicU32>,
+    /// Storage target values from the environment; each wins over the UI.
+    pub env_target: EnvTarget,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct EnvTarget {
+    pub repository: Option<Secret>,
+    pub password: Option<Secret>,
+    pub s3: S3Config,
+}
+
+impl Config {
+    /// The storage target: environment first, then the settings. `None`
+    /// until repository and password are known.
+    pub fn rustic(&self, stored: &crate::settings::StorageSettings) -> Option<RusticConfig> {
+        let e = &self.env_target;
+        let or = |env: &Option<Secret>, ui: &Option<String>| {
+            env.clone()
+                .or_else(|| ui.clone().filter(|v| !v.is_empty()).map(Secret))
+        };
+        Some(RusticConfig {
+            cache_dir: self.cache_dir.clone(),
+            host: self.snapshot_host.clone(),
+            repository: e
+                .repository
+                .clone()
+                .or_else(|| stored.repository().map(Secret))?,
+            password: or(&e.password, &stored.password)?,
+            s3: S3Config {
+                access_key_id: or(&e.s3.access_key_id, &stored.access_key_id),
+                secret_access_key: or(&e.s3.secret_access_key, &stored.secret_access_key),
+                session_token: e.s3.session_token.clone(),
+                region: e
+                    .s3
+                    .region
+                    .clone()
+                    .or_else(|| Some(stored.region.trim().to_string()).filter(|r| !r.is_empty())),
+            },
+            bandwidth_mbit: self.bandwidth_mbit.clone(),
+        })
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -151,11 +195,6 @@ impl Config {
             bail!("{hash_var} is not an argon2 hash (expected it to start with $argon2)");
         }
 
-        let repository = var_or_file("RUSTIC_REPOSITORY")?
-            .ok_or_else(|| anyhow!("RUSTIC_REPOSITORY is not set"))?;
-        let password = secret("RUSTIC_PASSWORD")?
-            .ok_or_else(|| anyhow!("RUSTIC_PASSWORD_FILE (or RUSTIC_PASSWORD) is not set"))?;
-
         let quota_gb: Option<f64> = v("STORAGE_QUOTA_GB")
             .map(|s| s.replace(',', ".").parse())
             .transpose()
@@ -174,26 +213,26 @@ impl Config {
             },
             log_json: v("LOG_FORMAT").as_deref() != Some("pretty"),
             storage_quota_bytes: quota_gb.filter(|g| *g > 0.0).map(|g| (g * 1e9) as u64),
-            target_name: v("TARGET_NAME").or_else(|| repository_host(&repository)),
+            target_name: v("TARGET_NAME"),
             default_source: v("DEFAULT_SOURCE").map(PathBuf::from),
             sources_root: PathBuf::from(v("SOURCES_ROOT").unwrap_or_else(|| "/sources".into())),
             restore_dir: PathBuf::from(v("RESTORE_DIR").unwrap_or_else(|| "/restore".into())),
             public_url: v("PUBLIC_URL"),
             mqtt_password: secret(&format!("{p}MQTT_PASSWORD"))?,
-            rustic: RusticConfig {
-                cache_dir: v("CACHE_DIR")
-                    .map(PathBuf::from)
-                    .unwrap_or_else(|| data_dir.join("cache")),
-                host: v("HOSTNAME").unwrap_or_else(|| "nas".into()),
-                repository: Secret(repository),
-                password,
+            cache_dir: v("CACHE_DIR")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| data_dir.join("cache")),
+            snapshot_host: v("HOSTNAME").unwrap_or_else(|| "nas".into()),
+            bandwidth_mbit: Default::default(),
+            env_target: EnvTarget {
+                repository: secret("RUSTIC_REPOSITORY")?,
+                password: secret("RUSTIC_PASSWORD")?,
                 s3: S3Config {
                     access_key_id: secret("AWS_ACCESS_KEY_ID")?,
                     secret_access_key: secret("AWS_SECRET_ACCESS_KEY")?,
                     session_token: secret("AWS_SESSION_TOKEN")?,
                     region: var("AWS_DEFAULT_REGION").or_else(|| var("AWS_REGION")),
                 },
-                bandwidth_mbit: Default::default(),
             },
             data_dir,
             database_url,
@@ -204,6 +243,49 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn environment_wins_over_the_ui() {
+        let mut cfg = Config {
+            bind: "127.0.0.1:0".parse().unwrap(),
+            data_dir: PathBuf::new(),
+            database_url: String::new(),
+            secure_cookies: None,
+            admin_password_hash: Secret(String::new()),
+            user_name: None,
+            timezone: chrono_tz::Europe::Berlin,
+            log_json: false,
+            storage_quota_bytes: None,
+            target_name: None,
+            default_source: None,
+            sources_root: PathBuf::new(),
+            restore_dir: PathBuf::new(),
+            public_url: None,
+            mqtt_password: None,
+            cache_dir: PathBuf::new(),
+            snapshot_host: String::new(),
+            bandwidth_mbit: Default::default(),
+            env_target: EnvTarget::default(),
+        };
+        let mut ui = crate::settings::StorageSettings {
+            endpoint: "https://s3.example.com".into(),
+            bucket: "b".into(),
+            access_key_id: Some("ui-key".into()),
+            secret_access_key: Some("ui-secret".into()),
+            ..Default::default()
+        };
+        assert!(cfg.rustic(&ui).is_none(), "no password yet");
+        ui.password = Some("ui-password".into());
+        let r = cfg.rustic(&ui).unwrap();
+        assert_eq!(r.repository.0, "s3:https://s3.example.com/b");
+        assert_eq!(r.s3.access_key_id.unwrap().0, "ui-key");
+        cfg.env_target.password = Some(Secret("env-password".into()));
+        cfg.env_target.s3.access_key_id = Some(Secret("env-key".into()));
+        let r = cfg.rustic(&ui).unwrap();
+        assert_eq!(r.password.0, "env-password");
+        assert_eq!(r.s3.access_key_id.unwrap().0, "env-key");
+        assert_eq!(r.s3.secret_access_key.unwrap().0, "ui-secret");
+    }
 
     #[test]
     fn prefix_from_crate_name() {

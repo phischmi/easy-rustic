@@ -42,7 +42,8 @@ const QUICK_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 const MAX_REPORTED_ERRORS: usize = 50;
 
 pub struct RusticEngine {
-    cfg: RusticConfig,
+    /// `None` until a storage target is set up; replaced when it changes.
+    cfg: std::sync::RwLock<Option<RusticConfig>>,
     /// Prune deletes pack files at once; it waits for browsing and
     /// downloads, which run outside the job queue.
     reads: Arc<RwLock<()>>,
@@ -55,11 +56,23 @@ fn rustic_err(e: Box<RusticError>) -> EngineError {
 }
 
 impl RusticEngine {
-    pub fn new(cfg: RusticConfig) -> Self {
+    pub fn new(cfg: Option<RusticConfig>) -> Self {
         Self {
-            cfg,
+            cfg: std::sync::RwLock::new(cfg),
             reads: Arc::default(),
         }
+    }
+
+    pub fn configure(&self, cfg: Option<RusticConfig>) {
+        *self.cfg.write().unwrap() = cfg;
+    }
+
+    fn cfg(&self) -> Res<RusticConfig> {
+        self.cfg
+            .read()
+            .unwrap()
+            .clone()
+            .ok_or_else(|| EngineError::new(ErrorKind::NotConfigured, "no storage target set up"))
     }
 
     async fn blocking<T: Send + 'static>(
@@ -68,7 +81,7 @@ impl RusticEngine {
         limit: Option<Duration>,
         f: impl FnOnce(RusticConfig) -> Res<T> + Send + 'static,
     ) -> Res<T> {
-        let cfg = self.cfg.clone();
+        let cfg = self.cfg()?;
         let task = tokio::task::spawn_blocking(move || f(cfg));
         let joined = match limit {
             Some(limit) => tokio::time::timeout(limit, task)
@@ -202,6 +215,9 @@ fn backend_options(cfg: &RusticConfig) -> Res<BackendOptions> {
 #[async_trait]
 impl BackupEngine for RusticEngine {
     async fn status(&self) -> RepoState {
+        if self.cfg.read().unwrap().is_none() {
+            return RepoState::NotConfigured;
+        }
         let r = self
             .blocking("status", Some(STATUS_TIMEOUT), |cfg| {
                 let repo = repository(&cfg, NoProgressBars)?;
@@ -234,7 +250,7 @@ impl BackupEngine for RusticEngine {
         };
         match init().await {
             Err(e) if e.kind == ErrorKind::RepoMissing => {
-                s3::create_bucket(&self.cfg).await?;
+                s3::create_bucket(&self.cfg()?).await?;
                 init().await?;
             }
             r => r?,
@@ -446,7 +462,7 @@ impl BackupEngine for RusticEngine {
         mut w: Box<dyn Write + Send>,
     ) -> Result<()> {
         let _read = self.reads.read().unwrap_or_else(|e| e.into_inner());
-        let repo = opened(&self.cfg, NoProgressBars)?
+        let repo = opened(&self.cfg()?, NoProgressBars)?
             .to_indexed()
             .map_err(rustic_err)?;
         let snap = find_snapshot(&repo, snapshot)?;

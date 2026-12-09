@@ -150,6 +150,16 @@ impl Queue {
         Ok(added)
     }
 
+    /// Checks the storage target again, e.g. after it changed.
+    pub async fn recheck(&self) {
+        self.check_repo().await;
+        if matches!(self.repo_state(), RepoState::Ready)
+            && let Err(e) = self.enqueue(jobs::KIND_REFRESH, "figures").await
+        {
+            tracing::error!(error = ?e, "queueing refresh");
+        }
+    }
+
     async fn check_repo(&self) {
         let state = self.inner.engine.status().await;
         if let RepoState::Error(e) = &state {

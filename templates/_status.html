@@ -17,6 +17,9 @@
     <details class="tech"><summary>{{ t.tech_details }}</summary><pre>{{ d }}</pre></details>
     {% endif %}
   </div>
+  {% if let Some((label, href)) = status.link %}
+  <a class="button status-action" href="{{ href }}">{{ label }}</a>
+  {% endif %}
   {% if let Some((label, action)) = status.action %}
   <form method="post" action="{{ action }}" hx-post="{{ action }}" hx-swap="none">
     <button class="status-action" type="submit">{{ label }}</button>

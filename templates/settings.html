@@ -12,6 +12,68 @@
 {% if let Some(e) = error %}<p class="alert" role="alert">{{ e }}</p>{% endif %}
 {% if let Some(what) = saved %}<p class="notice" role="status">{% if what == "import" %}{{ t.set_imported }}{% else %}{{ t.saved }}{% endif %}</p>{% endif %}
 
+<section class="card stack" id="speicherziel">
+  <div class="card-head">
+    <h2>{{ t.storage_target }}</h2>
+    <span class="pill tone-{{ target.state.1 }}">{{ target.state.0 }}</span>
+  </div>
+  <p class="muted">{{ t.tg_intro }}</p>
+  <form class="form" method="post" action="/einstellungen/speicherziel">
+    {% if target.repo_env %}<p class="hint">{{ t.tg_repo_env|safe }}</p>{% endif %}
+    <label class="field">
+      <span>{{ t.tg_endpoint }}</span>
+      <input name="endpoint" value="{{ s.storage.endpoint }}" placeholder="{{ t.tg_endpoint_ph }}" autocomplete="off" spellcheck="false">
+    </label>
+    <div class="form-row">
+      <label class="field grow">
+        <span>{{ t.tg_bucket }}</span>
+        <input name="bucket" value="{{ s.storage.bucket }}" autocomplete="off" spellcheck="false">
+      </label>
+      <label class="field grow">
+        <span>{{ t.tg_path }}</span>
+        <input name="path" value="{% if s.storage.endpoint.is_empty() %}easy-rustic{% else %}{{ s.storage.path }}{% endif %}" autocomplete="off" spellcheck="false">
+      </label>
+    </div>
+    <p class="hint">{{ t.tg_bucket_hint }}</p>
+    <div class="form-row">
+      <label class="field grow">
+        <span>{{ t.tg_access_key }}</span>
+        {% if target.key_env %}
+        <input disabled placeholder="{{ t.set_pw_set }} (AWS_ACCESS_KEY_ID)">
+        {% else %}
+        <input name="access_key_id" value="{% if let Some(k) = s.storage.access_key_id %}{{ k }}{% endif %}" autocomplete="off" spellcheck="false">
+        {% endif %}
+      </label>
+      <label class="field grow">
+        <span>{{ t.tg_secret_key }}</span>
+        {% if target.secret_env %}
+        <input type="password" disabled placeholder="{{ t.set_pw_set }} (AWS_SECRET_ACCESS_KEY)">
+        {% else %}
+        <input type="password" name="secret_access_key" autocomplete="new-password" placeholder="{% if target.secret_set %}{{ t.set_pw_keep }}{% endif %}">
+        {% endif %}
+      </label>
+    </div>
+    <label class="field">
+      <span>{{ t.tg_password }}</span>
+      {% if target.password_env %}
+      <input type="password" disabled placeholder="{{ t.set_pw_set }} (RUSTIC_PASSWORD)">
+      {% else %}
+      <input type="password" name="password" autocomplete="new-password" placeholder="{% if target.password_set %}{{ t.set_pw_keep }}{% else %}{{ t.tg_pw_new }}{% endif %}">
+      {% endif %}
+      <span class="hint">{{ t.tg_pw_hint }}</span>
+    </label>
+    <details class="tech">
+      <summary>{{ t.set_advanced }}</summary>
+      <label class="field">
+        <span>{{ t.tg_region }}</span>
+        <input name="region" value="{{ s.storage.region }}" autocomplete="off" spellcheck="false">
+        <span class="hint">{{ t.tg_region_hint }}</span>
+      </label>
+    </details>
+    <div class="form-actions"><button class="primary" type="submit">{{ t.save }}</button></div>
+  </form>
+</section>
+
 <section class="card stack" id="mqtt">
   <div class="card-head">
     <h2>Home Assistant (MQTT)</h2>

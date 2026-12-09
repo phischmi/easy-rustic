@@ -30,38 +30,42 @@ plurals and word order are up to each language.
 
 ## Setup
 
-1. **Secrets.** Create the files for your secrets next to `compose.yml` and set `chmod 600` on them:
+1. **Login password.** Create the hash of your UI password as a Docker secret:
 
    ```sh
    mkdir -p secrets
-   openssl rand -base64 32 > secrets/repo_password   # keep a copy somewhere safe
-   printf '%s' '<access key>' > secrets/s3_key
-   printf '%s' '<secret key>' > secrets/s3_secret
    docker run --rm -i ghcr.io/phischmi/easy-rustic:0.3 hash-password > secrets/admin_hash
    chmod 600 secrets/*
    ```
 
-   Without the repository password the backups can't be read. Store it in your password manager as well.
-
-2. **compose.yml.** Start from [compose.yml](compose.yml): repository URL, mounts, domain.
-3. `docker compose up -d`, open the page, sign in, click **Set up storage target** once. This creates
-   the repository and, on S3, the bucket if it does not exist yet (the S3 key needs the right to
-   create buckets for that; otherwise create the bucket at your provider first).
-4. Under **What is backed up?** add your folders, under **Settings** enter your MQTT broker and
+2. **compose.yml.** Start from [compose.yml](compose.yml): mounts, domain.
+3. `docker compose up -d`, open the page and sign in.
+4. Under **Settings → Storage target** enter the S3 address, bucket, access key and secret key. Leave
+   the repository password empty: easy-rustic creates a strong one and shows it **once**. Store it in
+   your password manager; without it the backups can't be read. For an existing repository enter its
+   password instead.
+5. In the overview click **Set up storage target** once. This creates the repository and the bucket if
+   it does not exist yet (the S3 key needs the right to create buckets for that; otherwise create the
+   bucket at your provider first).
+6. Under **What is backed up?** add your folders, under **Settings** enter your MQTT broker and
    the backup time, then click **Back up now** once.
 
 ## Configuration
 
-Secrets come from environment variables or from a file named in `<NAME>_FILE` (Docker secrets). The UI
-never shows them.
+The storage target is entered in the UI. Its secret key and the repository password are stored in the
+database under `/data` and never shown again (the generated password is shown once). Whoever can read
+`/data` can therefore read the backups; keep `/data` as protected as the NAS itself.
+
+Each of the following variables, if set, wins over the value in the UI, e.g. to keep the password in a
+Docker secret instead. Secrets may also come from a file named in `<NAME>_FILE`.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `RUSTIC_REPOSITORY` | (required) | repository: `s3:https://host/bucket/path` (as in restic), a local path, `rest:…` or `opendal:…` |
-| `RUSTIC_PASSWORD_FILE` / `RUSTIC_PASSWORD` | (required) | repository password |
-| `AWS_ACCESS_KEY_ID_FILE` / `AWS_ACCESS_KEY_ID` | | S3 access key |
-| `AWS_SECRET_ACCESS_KEY_FILE` / `AWS_SECRET_ACCESS_KEY` | | S3 secret key |
-| `AWS_DEFAULT_REGION` | `us-east-1` | S3 region, if the provider needs a specific one |
+| `RUSTIC_REPOSITORY` | from the UI | repository: `s3:https://host/bucket/path` (as in restic), a local path, `rest:…` or `opendal:…` |
+| `RUSTIC_PASSWORD_FILE` / `RUSTIC_PASSWORD` | from the UI | repository password |
+| `AWS_ACCESS_KEY_ID_FILE` / `AWS_ACCESS_KEY_ID` | from the UI | S3 access key |
+| `AWS_SECRET_ACCESS_KEY_FILE` / `AWS_SECRET_ACCESS_KEY` | from the UI | S3 secret key |
+| `AWS_DEFAULT_REGION` | from the UI, else `us-east-1` | S3 region, if the provider needs a specific one |
 | `EASY_RUSTIC_ADMIN_PASSWORD_HASH_FILE` / `…_HASH` | (required) | argon2 hash of the UI password (`hash-password`) |
 | `EASY_RUSTIC_SOURCES_ROOT` | `/sources` | the folder browser shows only folders below this |
 | `EASY_RUSTIC_MQTT_PASSWORD_FILE` / `…_PASSWORD` | | MQTT password; overrides the one entered in the UI |
@@ -216,14 +220,14 @@ GitHub releases page and in `CHANGELOG.md`.
 ## Emergency restore without easy-rustic
 
 **Keep the repository password and the S3 keys outside the NAS too**, e.g. in your password manager or
-on paper in a safe place. If the NAS is lost, the files under `secrets/` are lost with it, and without
+on paper in a safe place. If the NAS is lost, the database under `/data` is lost with it, and without
 the password the backup cannot be read by anyone.
 
 If easy-rustic is broken or gone, any machine with restic can read the backup:
 
 ```sh
 export RESTIC_REPOSITORY='s3:https://<endpoint>/<bucket>/easy-rustic'
-export RESTIC_PASSWORD_FILE=./repo_password        # the password from secrets/
+export RESTIC_PASSWORD='<repository password>'    # from your password manager
 export AWS_ACCESS_KEY_ID='<access key>'
 export AWS_SECRET_ACCESS_KEY='<secret key>'
 

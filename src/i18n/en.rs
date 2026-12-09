@@ -19,6 +19,36 @@ pub static TR: Tr = Tr {
     source_code: "Source code",
     storage_target: "Storage target",
     local_folder: "Local folder",
+    not_set_up: "not set up",
+    st_no_target: "No storage target yet",
+    st_no_target_text: "First enter where the backups go, e.g. Infomaniak Swiss Backup or another S3 storage.",
+    st_enter_target: "Enter storage target",
+    tg_intro: "Where the backups go: an S3 storage such as Infomaniak Swiss Backup. Secret key and repository password are stored in the database under /data and never shown.",
+    tg_ready: "connected",
+    tg_missing: "not set up yet",
+    tg_error: "error",
+    tg_checking: "checking",
+    tg_endpoint: "S3 address",
+    tg_endpoint_ph: "e.g. s3.swiss-backup04.infomaniak.com",
+    tg_bucket: "Bucket",
+    tg_path: "Folder in the bucket",
+    tg_bucket_hint: "If the bucket does not exist yet, “Set up storage target” in the overview creates it.",
+    tg_access_key: "Access key",
+    tg_secret_key: "Secret key",
+    tg_region: "Region",
+    tg_region_hint: "Only needed if your provider asks for one; otherwise leave it empty.",
+    tg_password: "Repository password",
+    tg_pw_new: "leave empty: easy-rustic creates a strong password",
+    tg_pw_hint: "Without this password the backups cannot be read, not even with restic in an emergency. For an existing repository enter its password. Changing it here does not change the repository, only the password easy-rustic opens it with.",
+    tg_repo_env: "The address comes from <code>RUSTIC_REPOSITORY</code> and wins over the fields here.",
+    tg_err_endpoint: "Enter the S3 address without a path, e.g. s3.swiss-backup04.infomaniak.com.",
+    tg_err_bucket: "The bucket name needs 3 to 63 characters: letters, digits, dots, hyphens and underscores.",
+    tg_err_path: "The folder in the bucket must not contain “..”.",
+    tg_err_pw: "The repository password needs at least 10 characters.",
+    tg_pw_title: "Your repository password",
+    tg_pw_text: "easy-rustic created this password. Store it in your password manager now: without it the backups cannot be read, not even in an emergency without easy-rustic. It is shown only this once.",
+    tg_copy: "Copy",
+    tg_pw_continue: "Saved it – continue",
     storage_used: "Storage used",
     login_title: "Sign in",
     login_intro: "Sign in to see your backups.",
@@ -593,13 +623,17 @@ fn ago(s: i64) -> String {
 
 fn engine_error(k: ErrorKind) -> String {
     let (problem, next) = match k {
+        ErrorKind::NotConfigured => (
+            "No storage target has been entered yet.",
+            "Enter it under Settings → Storage target.",
+        ),
         ErrorKind::RepoMissing => (
             "The storage target is not set up yet.",
             "Set it up in the overview with “Set up storage target”.",
         ),
         ErrorKind::WrongPassword => (
             "The password for the storage target is wrong.",
-            "Check the secret behind RUSTIC_PASSWORD_FILE and restart the container.",
+            "Check the repository password under Settings → Storage target.",
         ),
         ErrorKind::Incomplete => (
             "Some files could not be read; the rest is backed up.",
@@ -611,11 +645,11 @@ fn engine_error(k: ErrorKind) -> String {
         ),
         ErrorKind::Unreachable => (
             "The storage target cannot be reached.",
-            "Check the NAS's internet connection and the address (including the bucket) in RUSTIC_REPOSITORY.",
+            "Check the NAS's internet connection and the address and bucket under Settings → Storage target.",
         ),
         ErrorKind::AccessDenied => (
             "The storage target denies access.",
-            "Check the S3 credentials (AWS_ACCESS_KEY_ID_FILE, AWS_SECRET_ACCESS_KEY_FILE).",
+            "Check the access key and secret key under Settings → Storage target.",
         ),
         ErrorKind::StorageFull => (
             "The storage target is full.",
@@ -623,7 +657,7 @@ fn engine_error(k: ErrorKind) -> String {
         ),
         ErrorKind::BadConfig => (
             "The address of the storage target is invalid.",
-            "Check RUSTIC_REPOSITORY, e.g. s3:https://s3.example.com/bucket/path.",
+            "Check the address and bucket under Settings → Storage target.",
         ),
         ErrorKind::Damaged => (
             "The check found errors in the storage target.",

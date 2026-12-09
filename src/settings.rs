@@ -41,6 +41,8 @@ pub const PRESETS: [Retention; 3] = [
 #[serde(default)]
 pub struct Settings {
     pub mqtt: MqttSettings,
+    /// Not part of the configuration export.
+    pub storage: StorageSettings,
     /// Cron expression for the automatic backup of all sources.
     pub schedule: String,
     /// Paths shown as "not backed up" unless a source covers them.
@@ -61,6 +63,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             mqtt: MqttSettings::default(),
+            storage: StorageSettings::default(),
             schedule: DEFAULT_SCHEDULE.into(),
             gap_paths: Vec::new(),
             global_excludes: DEFAULT_EXCLUDES.iter().map(|s| s.to_string()).collect(),
@@ -104,6 +107,52 @@ impl Default for MqttSettings {
             password: None,
             discovery_prefix: "homeassistant".into(),
         }
+    }
+}
+
+/// The S3 storage target entered in the UI. Keys and password are stored in
+/// the database (see README) and never shown; the environment wins.
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StorageSettings {
+    /// `https://host[:port]`
+    pub endpoint: String,
+    pub bucket: String,
+    /// Folder inside the bucket.
+    pub path: String,
+    pub region: String,
+    pub access_key_id: Option<String>,
+    pub secret_access_key: Option<String>,
+    pub password: Option<String>,
+}
+
+impl std::fmt::Debug for StorageSettings {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let set = |v: &Option<String>| v.as_ref().map(|_| "***");
+        f.debug_struct("StorageSettings")
+            .field("endpoint", &self.endpoint)
+            .field("bucket", &self.bucket)
+            .field("path", &self.path)
+            .field("region", &self.region)
+            .field("access_key_id", &self.access_key_id)
+            .field("secret_access_key", &set(&self.secret_access_key))
+            .field("password", &set(&self.password))
+            .finish()
+    }
+}
+
+impl StorageSettings {
+    /// The restic-style address, once endpoint and bucket are known.
+    pub fn repository(&self) -> Option<String> {
+        if self.endpoint.is_empty() || self.bucket.is_empty() {
+            return None;
+        }
+        let path = self.path.trim_matches('/');
+        Some(if path.is_empty() {
+            format!("s3:{}/{}", self.endpoint, self.bucket)
+        } else {
+            format!("s3:{}/{}/{path}", self.endpoint, self.bucket)
+        })
     }
 }
 

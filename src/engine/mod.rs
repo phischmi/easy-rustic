@@ -40,6 +40,8 @@ pub enum RepoState {
     /// Not checked yet.
     Unknown,
     Ready,
+    /// No storage target entered yet.
+    NotConfigured,
     /// Reachable, but no repository there yet.
     Missing,
     Error(EngineError),

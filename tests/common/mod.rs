@@ -4,7 +4,7 @@ use std::{path::Path, sync::Arc};
 
 use easy_rustic::{
     app::AppState,
-    config::{Config, RusticConfig, S3Config, Secret},
+    config::{Config, EnvTarget, RusticConfig, S3Config, Secret},
     db,
     engine::RusticEngine,
     queue::Queue,
@@ -40,7 +40,7 @@ pub fn rustic_config(repo: &str, password: &str, cache: &Path) -> RusticConfig {
 pub const PASSWORD: &str = "lokal-testen-123";
 
 pub async fn state(dir: &Path, rustic: RusticConfig) -> AppState {
-    let engine = Arc::new(RusticEngine::new(rustic.clone()));
+    let engine = Arc::new(RusticEngine::new(Some(rustic.clone())));
     state_with(dir, rustic, engine, Some(10_000_000_000)).await
 }
 
@@ -68,7 +68,14 @@ pub async fn state_with(
         restore_dir: dir.join("restore"),
         public_url: None,
         mqtt_password: None,
-        rustic: rustic.clone(),
+        cache_dir: rustic.cache_dir.clone(),
+        snapshot_host: rustic.host.clone(),
+        bandwidth_mbit: rustic.bandwidth_mbit.clone(),
+        env_target: EnvTarget {
+            repository: Some(rustic.repository.clone()),
+            password: Some(rustic.password.clone()),
+            s3: rustic.s3.clone(),
+        },
     };
     let queue = Queue::new(db.clone(), engine, cfg.storage_quota_bytes);
     AppState {
@@ -79,4 +86,17 @@ pub async fn state_with(
         login: Arc::default(),
         ha: Arc::default(),
     }
+}
+
+/// No storage target in the environment and none set up yet.
+pub async fn unconfigured(dir: &Path) -> AppState {
+    let rustic = rustic_config("/nonexistent", "x", dir);
+    let engine = Arc::new(RusticEngine::new(None));
+    let mut s = state_with(dir, rustic, engine, None).await;
+    let mut cfg = (*s.cfg).clone();
+    cfg.env_target = EnvTarget::default();
+    cfg.target_name = None;
+    s.cfg = Arc::new(cfg);
+    s.queue.recheck().await;
+    s
 }

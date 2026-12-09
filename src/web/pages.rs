@@ -67,11 +67,7 @@ impl Layout {
             app: APP,
             theme,
             nav,
-            target_name: s
-                .cfg
-                .target_name
-                .clone()
-                .unwrap_or_else(|| crate::i18n::t().local_folder.into()),
+            target_name: s.target_name(),
             storage_pct,
             storage_text,
         })
@@ -100,6 +96,8 @@ pub struct StatusView {
     pub details: Option<String>,
     /// (button label, form action)
     pub action: Option<(&'static str, &'static str)>,
+    /// (button label, link)
+    pub link: Option<(&'static str, &'static str)>,
 }
 
 impl StatusView {
@@ -112,6 +110,7 @@ impl StatusView {
             progress: None,
             details: None,
             action: None,
+            link: None,
         }
     }
 }
@@ -162,12 +161,13 @@ async fn status_view(s: &AppState, live: &Live) -> AppResult<StatusView> {
     }
 
     match s.queue.repo_state() {
+        RepoState::NotConfigured => {
+            let mut v = StatusView::new("info", t.st_no_target, t.st_no_target_text);
+            v.link = Some((t.st_enter_target, "/einstellungen#speicherziel"));
+            return Ok(v);
+        }
         RepoState::Missing => {
-            let mut v = StatusView::new(
-                "info",
-                t.st_setup,
-                (t.st_setup_text)(s.cfg.target_name.as_deref().unwrap_or(t.local_folder)),
-            );
+            let mut v = StatusView::new("info", t.st_setup, (t.st_setup_text)(&s.target_name()));
             v.action = Some((t.st_setup, "/repo/init"));
             return Ok(v);
         }
@@ -457,6 +457,18 @@ fn back_home(headers: &HeaderMap) -> Response {
 }
 
 async fn backup_now(State(s): State<AppState>, headers: HeaderMap) -> AppResult<Response> {
+    if matches!(s.queue.repo_state(), RepoState::NotConfigured) {
+        return Ok(if headers.contains_key("hx-request") {
+            let mut r = axum::http::StatusCode::NO_CONTENT.into_response();
+            r.headers_mut().insert(
+                "hx-redirect",
+                axum::http::HeaderValue::from_static("/einstellungen#speicherziel"),
+            );
+            r
+        } else {
+            Redirect::to("/einstellungen#speicherziel").into_response()
+        });
+    }
     if matches!(s.queue.repo_state(), RepoState::Error(_)) {
         // "Try again" on a repository error: check it once more first.
         s.queue.enqueue(jobs::KIND_REFRESH, "figures").await?;

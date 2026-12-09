@@ -96,25 +96,21 @@ async fn healthcheck() -> Result<()> {
 async fn serve() -> Result<()> {
     let cfg = Arc::new(Config::from_env()?);
     init_logging(cfg.log_json);
-    info!(
-        version = env!("CARGO_PKG_VERSION"),
-        repository = cfg.target_name.as_deref().unwrap_or("local folder"),
-        "starting {APP}"
-    );
+    info!(version = env!("CARGO_PKG_VERSION"), "starting {APP}");
 
     if !cfg.database_url.contains(":memory:") {
         std::fs::create_dir_all(&cfg.data_dir).ok();
     }
-    std::fs::create_dir_all(&cfg.rustic.cache_dir).ok();
+    std::fs::create_dir_all(&cfg.cache_dir).ok();
     web::fmt::set_timezone(cfg.timezone);
     let db = db::connect(&cfg.database_url).await?;
     if let Some(p) = &cfg.default_source {
         db::sources::ensure_default(&db, p).await?;
     }
 
-    let engine = Arc::new(RusticEngine::new(cfg.rustic.clone()));
-    let queue = Queue::new(db.clone(), engine, cfg.storage_quota_bytes);
     let settings = SettingsStore::load(db.clone(), cfg.mqtt_password.clone()).await?;
+    let engine = Arc::new(RusticEngine::new(cfg.rustic(&settings.get().storage)));
+    let queue = Queue::new(db.clone(), engine.clone(), cfg.storage_quota_bytes);
     let state = AppState {
         db: db.clone(),
         cfg: cfg.clone(),
@@ -124,12 +120,20 @@ async fn serve() -> Result<()> {
         ha: Arc::default(),
     };
     let shutdown = CancellationToken::new();
-    let bandwidth = cfg.rustic.bandwidth_mbit.clone();
     let mut rx = settings.subscribe();
+    let (c, q) = (cfg.clone(), queue.clone());
     tokio::spawn(async move {
+        let mut storage = rx.borrow().storage.clone();
         loop {
-            let mbit = rx.borrow_and_update().bandwidth_mbit;
-            bandwidth.store(mbit, std::sync::atomic::Ordering::Relaxed);
+            let s = rx.borrow_and_update().clone();
+            c.bandwidth_mbit
+                .store(s.bandwidth_mbit, std::sync::atomic::Ordering::Relaxed);
+            if s.storage != storage {
+                info!("storage target changed");
+                engine.configure(c.rustic(&s.storage));
+                q.recheck().await;
+                storage = s.storage;
+            }
             if rx.changed().await.is_err() {
                 return;
             }

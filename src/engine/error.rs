@@ -5,6 +5,8 @@ use std::time::Duration;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ErrorKind {
+    /// No storage target entered yet.
+    NotConfigured,
     RepoMissing,
     WrongPassword,
     Incomplete,

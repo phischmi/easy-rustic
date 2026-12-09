@@ -19,6 +19,36 @@ pub static TR: Tr = Tr {
     source_code: "Quellcode",
     storage_target: "Speicherziel",
     local_folder: "Lokaler Ordner",
+    not_set_up: "nicht eingerichtet",
+    st_no_target: "Noch kein Speicherziel",
+    st_no_target_text: "Trage zuerst ein, wohin die Backups gehen, z. B. Infomaniak Swiss Backup oder einen anderen S3-Speicher.",
+    st_enter_target: "Speicherziel eintragen",
+    tg_intro: "Wohin die Backups gehen: ein S3-Speicher wie Infomaniak Swiss Backup. Secret Key und Repository-Passwort werden in der Datenbank unter /data gespeichert und nie angezeigt.",
+    tg_ready: "verbunden",
+    tg_missing: "noch nicht eingerichtet",
+    tg_error: "Fehler",
+    tg_checking: "wird geprüft",
+    tg_endpoint: "S3-Adresse",
+    tg_endpoint_ph: "z. B. s3.swiss-backup04.infomaniak.com",
+    tg_bucket: "Bucket",
+    tg_path: "Ordner im Bucket",
+    tg_bucket_hint: "Gibt es den Bucket noch nicht, legt „Speicherziel einrichten“ in der Übersicht ihn an.",
+    tg_access_key: "Access Key",
+    tg_secret_key: "Secret Key",
+    tg_region: "Region",
+    tg_region_hint: "Nur nötig, wenn der Anbieter eine verlangt; sonst leer lassen.",
+    tg_password: "Repository-Passwort",
+    tg_pw_new: "leer lassen: easy-rustic erzeugt ein sicheres Passwort",
+    tg_pw_hint: "Ohne dieses Passwort lassen sich die Backups nicht lesen, auch nicht im Notfall mit restic. Für ein bestehendes Repository gib dessen Passwort ein. Eine Änderung hier ändert nicht das Repository, nur das Passwort, mit dem easy-rustic es öffnet.",
+    tg_repo_env: "Die Adresse kommt aus <code>RUSTIC_REPOSITORY</code> und hat Vorrang vor den Feldern hier.",
+    tg_err_endpoint: "Gib die S3-Adresse ohne Pfad an, z. B. s3.swiss-backup04.infomaniak.com.",
+    tg_err_bucket: "Der Bucket-Name braucht 3 bis 63 Zeichen: Buchstaben, Ziffern, Punkte, Binde- und Unterstriche.",
+    tg_err_path: "Der Ordner im Bucket darf kein „..“ enthalten.",
+    tg_err_pw: "Das Repository-Passwort braucht mindestens 10 Zeichen.",
+    tg_pw_title: "Dein Repository-Passwort",
+    tg_pw_text: "easy-rustic hat dieses Passwort erzeugt. Speichere es jetzt in deinem Passwortmanager: Ohne es lassen sich die Backups nicht lesen, auch nicht im Notfall ohne easy-rustic. Es wird nur dieses eine Mal angezeigt.",
+    tg_copy: "Kopieren",
+    tg_pw_continue: "Gesichert – weiter",
     storage_used: "Speicher belegt",
     login_title: "Anmelden",
     login_intro: "Melde dich an, um deine Backups zu sehen.",
@@ -606,13 +636,17 @@ fn ago(s: i64) -> String {
 
 fn engine_error(k: ErrorKind) -> String {
     let (problem, next) = match k {
+        ErrorKind::NotConfigured => (
+            "Es ist noch kein Speicherziel eingetragen.",
+            "Trage es unter Einstellungen → Speicherziel ein.",
+        ),
         ErrorKind::RepoMissing => (
             "Das Speicherziel ist noch nicht eingerichtet.",
             "Richte es in der Übersicht mit „Speicherziel einrichten“ ein.",
         ),
         ErrorKind::WrongPassword => (
             "Das Passwort für das Speicherziel passt nicht.",
-            "Prüfe das Secret hinter RUSTIC_PASSWORD_FILE und starte den Container neu.",
+            "Prüfe das Repository-Passwort unter Einstellungen → Speicherziel.",
         ),
         ErrorKind::Incomplete => (
             "Einige Dateien konnten nicht gelesen werden; der Rest ist gesichert.",
@@ -624,11 +658,11 @@ fn engine_error(k: ErrorKind) -> String {
         ),
         ErrorKind::Unreachable => (
             "Das Speicherziel ist nicht erreichbar.",
-            "Prüfe die Internetverbindung der NAS und die Adresse (samt Bucket) in RUSTIC_REPOSITORY.",
+            "Prüfe die Internetverbindung der NAS und Adresse und Bucket unter Einstellungen → Speicherziel.",
         ),
         ErrorKind::AccessDenied => (
             "Das Speicherziel verweigert den Zugriff.",
-            "Prüfe die S3-Zugangsdaten (AWS_ACCESS_KEY_ID_FILE, AWS_SECRET_ACCESS_KEY_FILE).",
+            "Prüfe Access Key und Secret Key unter Einstellungen → Speicherziel.",
         ),
         ErrorKind::StorageFull => (
             "Das Speicherziel ist voll.",
@@ -636,7 +670,7 @@ fn engine_error(k: ErrorKind) -> String {
         ),
         ErrorKind::BadConfig => (
             "Die Adresse des Speicherziels ist ungültig.",
-            "Prüfe RUSTIC_REPOSITORY, z. B. s3:https://s3.example.com/bucket/pfad.",
+            "Prüfe Adresse und Bucket unter Einstellungen → Speicherziel.",
         ),
         ErrorKind::Damaged => (
             "Die Prüfung hat Fehler im Speicherziel gefunden.",

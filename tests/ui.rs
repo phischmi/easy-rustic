@@ -390,3 +390,79 @@ async fn pages_are_english_on_request() {
         }
     }
 }
+
+#[tokio::test]
+async fn storage_target_is_set_up_in_the_ui() {
+    let tmp = tempfile::tempdir().unwrap();
+    let s = common::unconfigured(tmp.path()).await;
+    let app = easy_rustic::web::router(s.clone());
+    let c = login(&app).await;
+    let home = body(app.clone().oneshot(get("/", &c)).await.unwrap()).await;
+    assert!(home.contains("Noch kein Speicherziel"), "{home}");
+    assert!(home.contains("/einstellungen#speicherziel"));
+
+    let resp = app
+        .clone()
+        .oneshot(authed_form(
+            "/einstellungen/speicherziel",
+            "endpoint=s3.example.com&bucket=a/b&path=x",
+            &c,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(
+        resp.headers()[header::LOCATION],
+        "/einstellungen?fehler=bucket"
+    );
+
+    let form = "endpoint=https%3A%2F%2Fs3.example.com%2F&bucket=backup&path=%2Fnas%2F\
+                &access_key_id=AKID&secret_access_key=geheim-s3&password=";
+    let resp = app
+        .clone()
+        .oneshot(authed_form("/einstellungen/speicherziel", form, &c))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert_eq!(resp.headers()[header::CACHE_CONTROL], "no-store");
+    let page = body(resp).await;
+    let stored = s.settings.get().storage;
+    let pw = stored.password.clone().unwrap();
+    assert!(pw.len() >= 30 && page.contains(&pw));
+    assert_eq!(
+        stored.repository().unwrap(),
+        "s3:https://s3.example.com/backup/nas"
+    );
+    let r = s.rustic().unwrap();
+    assert_eq!(r.s3.secret_access_key.unwrap().0, "geheim-s3");
+    assert_eq!(s.target_name(), "s3.example.com");
+
+    // Saving again keeps password and secret and shows neither.
+    let resp = app
+        .clone()
+        .oneshot(authed_form(
+            "/einstellungen/speicherziel",
+            "endpoint=s3.example.com&bucket=backup&path=nas&access_key_id=AKID",
+            &c,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::SEE_OTHER);
+    assert_eq!(s.settings.get().storage, stored);
+    let page = body(app.oneshot(get("/einstellungen", &c)).await.unwrap()).await;
+    assert!(!page.contains(&pw) && !page.contains("geheim-s3"));
+    assert!(page.contains(r#"value="AKID""#));
+}
+
+#[tokio::test]
+async fn backup_without_target_leads_to_the_form() {
+    let tmp = tempfile::tempdir().unwrap();
+    let s = common::unconfigured(tmp.path()).await;
+    let app = easy_rustic::web::router(s.clone());
+    let c = login(&app).await;
+    let resp = app.oneshot(authed_form("/backup", "", &c)).await.unwrap();
+    assert_eq!(
+        resp.headers()[header::LOCATION],
+        "/einstellungen#speicherziel"
+    );
+    assert_eq!(easy_rustic::db::jobs::queued_count(&s.db).await.unwrap(), 0);
+}

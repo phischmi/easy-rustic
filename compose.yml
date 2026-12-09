@@ -1,21 +1,18 @@
-# Example for the NAS. Secrets live in files under ./secrets (chmod 600),
-# never in this file. Adjust paths, domain and networks.
+# Example for the NAS. The storage target (S3 address, keys, repository
+# password) is entered in the UI; only the login hash is a Docker secret
+# (./secrets, chmod 600). Adjust paths, domain and networks.
 services:
   easy-rustic:
     image: ghcr.io/phischmi/easy-rustic:0.3
     restart: unless-stopped
     environment:
-      RUSTIC_REPOSITORY: s3:https://<infomaniak-endpoint>/<bucket>/easy-rustic
-      RUSTIC_PASSWORD_FILE: /run/secrets/repo_password
-      AWS_ACCESS_KEY_ID_FILE: /run/secrets/s3_key
-      AWS_SECRET_ACCESS_KEY_FILE: /run/secrets/s3_secret
       EASY_RUSTIC_ADMIN_PASSWORD_HASH_FILE: /run/secrets/admin_hash
       EASY_RUSTIC_STORAGE_QUOTA_GB: "500"
       EASY_RUSTIC_TARGET_NAME: Infomaniak Swiss Backup
       EASY_RUSTIC_PUBLIC_URL: https://backup.example.com   # link from Home Assistant to this UI
       EASY_RUSTIC_USER_NAME: Philipp
       TZ: Europe/Zurich
-    secrets: [repo_password, s3_key, s3_secret, admin_hash]
+    secrets: [admin_hash]
     volumes:
       # Whole volumes, read-only. Sources and the NAS snapshot folders are picked in the UI.
       - /volume1:/sources/volume1:ro
@@ -36,9 +33,6 @@ services:
       traefik.http.services.easy-rustic.loadbalancer.server.port: "8080"
 
 secrets:
-  repo_password: { file: ./secrets/repo_password }
-  s3_key: { file: ./secrets/s3_key }
-  s3_secret: { file: ./secrets/s3_secret }
   admin_hash: { file: ./secrets/admin_hash }
 
 networks:

@@ -51,7 +51,7 @@ async fn exercise(repo: &str) {
     std::fs::write(src.join("skip.tmp"), "weg").unwrap();
     std::fs::write(src.join("sub/b.bin"), vec![7u8; 2_000_000]).unwrap();
     let cfg = common::rustic_config(repo, "test-password", &tmp.path().join("cache"));
-    let engine = RusticEngine::new(cfg.clone());
+    let engine = RusticEngine::new(Some(cfg.clone()));
 
     assert!(matches!(engine.status().await, RepoState::Missing));
     engine.init().await.unwrap();
@@ -90,7 +90,7 @@ async fn exercise(repo: &str) {
 
     let mut wrong = cfg.clone();
     wrong.password = Secret("falsch".into());
-    match RusticEngine::new(wrong).status().await {
+    match RusticEngine::new(Some(wrong)).status().await {
         RepoState::Error(e) => assert_eq!(e.kind, ErrorKind::WrongPassword, "{e:?}"),
         other => panic!("expected wrong password, got {other:?}"),
     }
@@ -250,7 +250,7 @@ async fn s3_creates_the_bucket() {
         "pw",
         tmp.path(),
     );
-    let engine = RusticEngine::new(cfg);
+    let engine = RusticEngine::new(Some(cfg));
     assert!(matches!(engine.status().await, RepoState::Missing));
     engine.init().await.unwrap();
     assert!(matches!(engine.status().await, RepoState::Ready));

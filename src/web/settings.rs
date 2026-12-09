@@ -1,10 +1,11 @@
-//! Einstellungen: MQTT broker, schedule and the paths of the gap banner.
+//! Einstellungen: storage target, MQTT broker, schedule and the paths of
+//! the gap banner.
 
 use askama::Template;
 use axum::{
     Form, Router,
     extract::{Multipart, Query, State},
-    http::header,
+    http::{HeaderValue, header},
     response::{Html, IntoResponse, Redirect, Response},
     routing::{get, post},
 };
@@ -15,6 +16,7 @@ use crate::{
     app::AppState,
     config::env_prefix,
     db,
+    engine::RepoState,
     error::AppResult,
     ha::Connection,
     i18n::t,
@@ -26,6 +28,7 @@ use crate::{
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/einstellungen", get(page))
+        .route("/einstellungen/speicherziel", post(save_storage))
         .route("/einstellungen/mqtt", post(save_mqtt))
         .route("/einstellungen/zeitplan", post(save_schedule))
         .route("/einstellungen/luecken", post(save_gaps))
@@ -46,11 +49,45 @@ struct Page {
     password_set: bool,
     password_env: Option<String>,
     connection: (String, &'static str),
+    target: Target,
     daily_time: String,
     custom: bool,
     next_run: String,
     gaps: String,
     excludes: String,
+}
+
+/// What the storage card shows besides the stored values.
+struct Target {
+    state: (&'static str, &'static str),
+    repo_env: bool,
+    key_env: bool,
+    secret_env: bool,
+    password_env: bool,
+    secret_set: bool,
+    password_set: bool,
+}
+
+impl Target {
+    fn new(st: &AppState, s: &Settings) -> Self {
+        let t = t();
+        let e = &st.cfg.env_target;
+        Self {
+            state: match st.queue.repo_state() {
+                RepoState::NotConfigured => (t.not_set_up, "muted"),
+                RepoState::Unknown => (t.tg_checking, "info"),
+                RepoState::Missing => (t.tg_missing, "info"),
+                RepoState::Ready => (t.tg_ready, "ok"),
+                RepoState::Error(_) => (t.tg_error, "error"),
+            },
+            repo_env: e.repository.is_some(),
+            key_env: e.s3.access_key_id.is_some(),
+            secret_env: e.s3.secret_access_key.is_some(),
+            password_env: e.password.is_some(),
+            secret_set: s.storage.secret_access_key.is_some(),
+            password_set: s.storage.password.is_some(),
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -103,6 +140,7 @@ async fn page(
             .mqtt_password_from_env()
             .then(|| format!("{}MQTT_PASSWORD_FILE", env_prefix())),
         connection: connection_text(&st.ha.connection()),
+        target: Target::new(&st, &s),
         custom: daily.is_none(),
         daily_time: daily.unwrap_or_else(|| "02:00".into()),
         next_run,
@@ -128,9 +166,114 @@ fn error_text(code: &str) -> Option<String> {
         "bandbreite" => t.set_err_bandwidth,
         "host" => t.set_err_host,
         "cron" => t.set_err_cron,
+        "endpoint" => t.tg_err_endpoint,
+        "bucket" => t.tg_err_bucket,
+        "pfad" => t.tg_err_path,
+        "passwort" => t.tg_err_pw,
         _ => return None,
     };
     Some(text.into())
+}
+
+#[derive(Deserialize)]
+struct StorageForm {
+    #[serde(default)]
+    endpoint: String,
+    #[serde(default)]
+    bucket: String,
+    #[serde(default)]
+    path: String,
+    #[serde(default)]
+    region: String,
+    #[serde(default)]
+    access_key_id: String,
+    #[serde(default)]
+    secret_access_key: String,
+    #[serde(default)]
+    password: String,
+}
+
+#[derive(Template)]
+#[template(path = "storage_password.html")]
+struct PasswordPage {
+    layout: Layout,
+    password: String,
+}
+
+/// `s3.example.com` or `https://s3.example.com/` → `https://s3.example.com`.
+fn endpoint(input: &str) -> Option<String> {
+    let e = input.trim().trim_end_matches('/');
+    let (scheme, host) = e.split_once("://").unwrap_or(("https", e));
+    let ok = matches!(scheme, "http" | "https")
+        && !host.is_empty()
+        && !host.contains(['/', ' ', '@', '?', '#']);
+    ok.then(|| format!("{scheme}://{host}"))
+}
+
+fn bucket_ok(b: &str) -> bool {
+    (3..=63).contains(&b.len())
+        && b.chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+}
+
+async fn save_storage(
+    State(st): State<AppState>,
+    theme: Theme,
+    Form(f): Form<StorageForm>,
+) -> AppResult<Response> {
+    let e = &st.cfg.env_target;
+    let (endpoint_in, bucket) = (f.endpoint.trim(), f.bucket.trim());
+    let endpoint = match endpoint_in {
+        "" => String::new(),
+        x => match endpoint(x) {
+            Some(e) => e,
+            None => return Ok(failed("endpoint")),
+        },
+    };
+    if !bucket.is_empty() && !bucket_ok(bucket) {
+        return Ok(failed("bucket"));
+    }
+    let path = f.path.trim().trim_matches('/').to_string();
+    if path.split('/').any(|p| p == "..") {
+        return Ok(failed("pfad"));
+    }
+    if !f.password.is_empty() && f.password.chars().count() < 10 {
+        return Ok(failed("passwort"));
+    }
+    let mut generated = None;
+    st.settings
+        .update(|s| {
+            let t = &mut s.storage;
+            t.endpoint = endpoint;
+            t.bucket = bucket.to_string();
+            t.path = path;
+            t.region = f.region.trim().to_string();
+            let key = f.access_key_id.trim();
+            t.access_key_id = (!key.is_empty()).then(|| key.to_string());
+            if !f.secret_access_key.trim().is_empty() {
+                t.secret_access_key = Some(f.secret_access_key.trim().to_string());
+            }
+            if !f.password.is_empty() {
+                t.password = Some(f.password);
+            } else if t.password.is_none() && e.password.is_none() && t.repository().is_some() {
+                let pw = crate::util::random_token(24);
+                t.password = Some(pw.clone());
+                generated = Some(pw);
+            }
+        })
+        .await?;
+    let Some(password) = generated else {
+        return Ok(back("speicherziel"));
+    };
+    tracing::info!("repository password generated");
+    let page = PasswordPage {
+        layout: Layout::new(&st, theme, "settings").await?,
+        password,
+    };
+    let mut resp = Html(page.render()?).into_response();
+    resp.headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    Ok(resp)
 }
 
 #[derive(Deserialize)]

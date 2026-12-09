@@ -1,7 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.3.5
 
+- The storage target is set up in the UI (Einstellungen → Speicherziel): S3 address, bucket, folder,
+  access key, secret key, region. easy-rustic starts without one and points there from the overview.
+- The repository password can be left empty: easy-rustic then creates a strong one and shows it once.
+  Secret key and password are stored in the database under `/data` and never shown again.
+- `RUSTIC_REPOSITORY`, `RUSTIC_PASSWORD(_FILE)` and the `AWS_*` variables still work and win over the UI.
+- „Jetzt sichern“ without a storage target leads to the form instead of queueing failing jobs.
 - Login works over plain `http://` in the LAN without `EASY_RUSTIC_PUBLIC_URL`: the session cookie gets
   `Secure` only when the request came over HTTPS (`X-Forwarded-Proto` from the proxy). A public URL
   still fixes it either way.
