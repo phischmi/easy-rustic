@@ -2,7 +2,7 @@
 # never in this file. Adjust paths, domain and networks.
 services:
   easy-rustic:
-    image: ghcr.io/phischmi/easy-rustic:latest
+    image: ghcr.io/phischmi/easy-rustic:0.3
     restart: unless-stopped
     environment:
       RUSTIC_REPOSITORY: s3:https://<infomaniak-endpoint>/<bucket>/easy-rustic

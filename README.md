@@ -27,7 +27,7 @@ The UI is in German.
    openssl rand -base64 32 > secrets/repo_password   # keep a copy somewhere safe
    printf '%s' '<access key>' > secrets/s3_key
    printf '%s' '<secret key>' > secrets/s3_secret
-   docker run --rm -i ghcr.io/phischmi/easy-rustic:latest hash-password > secrets/admin_hash
+   docker run --rm -i ghcr.io/phischmi/easy-rustic:0.3 hash-password > secrets/admin_hash
    chmod 600 secrets/*
    ```
 
@@ -175,6 +175,12 @@ meant for the Docker health check. Put the CrowdSec middleware on the router.
 
 The session cookie is `SameSite=Strict`. A link from another site (e.g. from Home Assistant) is
 reloaded once so the cookie is sent, which saves you a second sign-in.
+
+## Updates
+
+`compose.yml` pins the image to a minor version (`:0.3`): fixes (0.3.x) arrive with `docker compose pull`,
+a new feature release (0.4) only when you change the tag. Releases and their changes are listed on the
+GitHub releases page and in `CHANGELOG.md`.
 
 ## Emergency restore without easy-rustic
 
