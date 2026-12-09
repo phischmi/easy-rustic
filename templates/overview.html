@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Übersicht{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <h1>{{ greeting }}</h1>
+    <p class="muted">Hier siehst du auf einen Blick, ob deine Daten sicher sind.</p>
+  </div>
+  <form method="post" action="/backup" hx-post="/backup" hx-swap="none">
+    <button class="primary" type="submit">Jetzt sichern</button>
+  </form>
+</header>
+<div hx-ext="sse" sse-connect="/events" class="stack">
+  <div id="status" sse-swap="status">{% include "_status.html" %}</div>
+  <div id="details" hx-get="/overview/details" hx-trigger="sse:done" hx-swap="innerHTML">{% include "_details.html" %}</div>
+</div>
+{% endblock %}

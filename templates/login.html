@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="de"{% if let Some(t) = theme.attr() %} data-theme="{{ t }}"{% endif %}>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Anmelden · {{ crate::config::APP }}</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/app.css?v={{ crate::web::ASSET_VERSION }}">
+</head>
+<body>
+<main class="login">
+  <div class="card">
+    <h1>{{ crate::config::APP }}</h1>
+    <p class="muted">Melde dich an, um deine Backups zu sehen.</p>
+    {% if let Some(err) = error %}<div class="alert" role="alert">{{ err }}</div>{% endif %}
+    <form method="post" action="/login" class="stack-s">
+      <input type="hidden" name="next" value="{{ next }}">
+      <input type="text" name="username" value="admin" autocomplete="username" hidden>
+      <label for="password">Passwort</label>
+      <input id="password" name="password" type="password" required autofocus autocomplete="current-password">
+      <button class="primary" type="submit">Anmelden</button>
+    </form>
+  </div>
+</main>
+</body>
+</html>

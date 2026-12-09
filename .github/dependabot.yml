@@ -1,0 +1,18 @@
+# Weekly update PRs, grouped into one PR per ecosystem.
+# Every PR runs through CI (tests + image build); merging is manual.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      cargo:
+        patterns: ["*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

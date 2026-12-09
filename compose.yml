@@ -1,0 +1,45 @@
+# Example for the NAS. Secrets live in files under ./secrets (chmod 600),
+# never in this file. Adjust paths, domain and networks.
+services:
+  easy-restic:
+    image: ghcr.io/phischmi/easy-restic:latest
+    restart: unless-stopped
+    environment:
+      RESTIC_REPOSITORY: s3:https://<infomaniak-endpoint>/<bucket>/easy-restic
+      RESTIC_PASSWORD_FILE: /run/secrets/restic_password
+      AWS_ACCESS_KEY_ID_FILE: /run/secrets/s3_key
+      AWS_SECRET_ACCESS_KEY_FILE: /run/secrets/s3_secret
+      EASY_RESTIC_ADMIN_PASSWORD_HASH_FILE: /run/secrets/admin_hash
+      EASY_RESTIC_STORAGE_QUOTA_GB: "500"
+      EASY_RESTIC_TARGET_NAME: Infomaniak Swiss Backup
+      EASY_RESTIC_DEFAULT_SOURCE: /sources/volume1
+      EASY_RESTIC_USER_NAME: Philipp
+      TZ: Europe/Zurich
+    secrets: [restic_password, s3_key, s3_secret, admin_hash]
+    volumes:
+      - /volume1/@snapshots:/sources/volume1:ro   # path depends on UGOS
+      - /volume2/@snapshots:/sources/volume2:ro
+      - /volume1/restore:/restore
+      - ./data:/data
+    cap_drop: [ALL]
+    cap_add: [DAC_READ_SEARCH, CHOWN, FOWNER]
+    security_opt: [no-new-privileges:true]
+    networks: [proxy]
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: proxy
+      traefik.http.routers.easy-restic.rule: Host(`backup.example.com`) && !Path(`/healthz`)
+      traefik.http.routers.easy-restic.entrypoints: websecure
+      traefik.http.routers.easy-restic.tls.certresolver: letsencrypt
+      traefik.http.routers.easy-restic.middlewares: crowdsec@docker
+      traefik.http.services.easy-restic.loadbalancer.server.port: "8080"
+
+secrets:
+  restic_password: { file: ./secrets/restic_password }
+  s3_key: { file: ./secrets/s3_key }
+  s3_secret: { file: ./secrets/s3_secret }
+  admin_hash: { file: ./secrets/admin_hash }
+
+networks:
+  proxy:
+    external: true

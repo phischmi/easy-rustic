@@ -1,0 +1,150 @@
+use std::{io::Write, sync::Arc, time::Duration};
+
+use anyhow::{Context, Result};
+use easy_restic::{
+    app::AppState,
+    config::{APP, Config, env_prefix},
+    db,
+    engine::ResticCli,
+    queue::Queue,
+    web,
+};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio_util::sync::CancellationToken;
+use tracing::info;
+use tracing_subscriber::{EnvFilter, fmt, prelude::*};
+
+fn init_logging(json: bool) {
+    let filter = EnvFilter::try_from_default_env()
+        .unwrap_or_else(|_| EnvFilter::new("info,tower_http=info,sqlx=warn"));
+    let registry = tracing_subscriber::registry().with(filter);
+    if json {
+        registry
+            .with(
+                fmt::layer()
+                    .json()
+                    .flatten_event(true)
+                    .with_current_span(false),
+            )
+            .init();
+    } else {
+        registry.with(fmt::layer().compact()).init();
+    }
+}
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    match std::env::args().nth(1).as_deref() {
+        None | Some("serve") => serve().await,
+        Some("healthcheck") => healthcheck().await,
+        Some("hash-password") => hash_password(),
+        Some("--version" | "-V" | "version") => {
+            println!("{APP} {}", env!("CARGO_PKG_VERSION"));
+            Ok(())
+        }
+        Some(other) => {
+            eprintln!(
+                "unknown command {other:?}. Usage: {APP} [serve|healthcheck|hash-password|version]"
+            );
+            std::process::exit(2);
+        }
+    }
+}
+
+/// Reads a password from stdin and prints its argon2 hash.
+fn hash_password() -> Result<()> {
+    eprint!("Passwort für die Weboberfläche (mindestens 10 Zeichen): ");
+    std::io::stderr().flush()?;
+    let mut pw = String::new();
+    std::io::stdin().read_line(&mut pw)?;
+    let pw = pw.trim_end_matches(['\r', '\n']);
+    if pw.chars().count() < 10 {
+        anyhow::bail!("Das Passwort ist zu kurz: Es braucht mindestens 10 Zeichen.");
+    }
+    println!("{}", easy_restic::auth::hash_password(pw)?);
+    Ok(())
+}
+
+/// Docker HEALTHCHECK; the image has no curl.
+async fn healthcheck() -> Result<()> {
+    let port = std::env::var(format!("{}BIND", env_prefix()))
+        .ok()
+        .and_then(|b| b.rsplit(':').next().map(str::to_string))
+        .unwrap_or_else(|| "8080".into());
+    let check = async {
+        let mut s = tokio::net::TcpStream::connect(("127.0.0.1", port.parse::<u16>()?)).await?;
+        s.write_all(b"GET /healthz HTTP/1.0\r\nHost: localhost\r\n\r\n")
+            .await?;
+        let mut buf = Vec::new();
+        s.read_to_end(&mut buf).await?;
+        anyhow::Ok(buf)
+    };
+    let buf = tokio::time::timeout(Duration::from_secs(4), check)
+        .await
+        .context("health endpoint did not answer")??;
+    let head = String::from_utf8_lossy(&buf[..buf.len().min(32)]).to_string();
+    if head.contains(" 200 ") {
+        Ok(())
+    } else {
+        anyhow::bail!("unhealthy: {head}")
+    }
+}
+
+async fn serve() -> Result<()> {
+    let cfg = Arc::new(Config::from_env()?);
+    init_logging(cfg.log_json);
+    info!(version = env!("CARGO_PKG_VERSION"), repository = %cfg.target_name, "starting {APP}");
+
+    if !cfg.database_url.contains(":memory:") {
+        std::fs::create_dir_all(&cfg.data_dir).ok();
+    }
+    std::fs::create_dir_all(&cfg.restic.cache_dir).ok();
+    web::fmt::set_timezone(cfg.timezone);
+    let db = db::connect(&cfg.database_url).await?;
+    if let Some(p) = &cfg.default_source {
+        db::sources::ensure_default(&db, p).await?;
+    }
+
+    let engine = Arc::new(ResticCli::new(cfg.restic.clone()));
+    let queue = Queue::new(db.clone(), engine, cfg.job_timeout);
+    let state = AppState {
+        db,
+        cfg: cfg.clone(),
+        queue: queue.clone(),
+        login: Arc::default(),
+    };
+    let shutdown = CancellationToken::new();
+    let worker = tokio::spawn(queue.run(shutdown.clone()));
+
+    let app = web::router(state);
+    let listener = tokio::net::TcpListener::bind(cfg.bind)
+        .await
+        .with_context(|| format!("binding {}", cfg.bind))?;
+    info!(addr = %cfg.bind, "listening");
+
+    let sd = shutdown.clone();
+    axum::serve(listener, app)
+        .with_graceful_shutdown(async move {
+            shutdown_signal().await;
+            info!("shutting down");
+            sd.cancel();
+        })
+        .await?;
+    shutdown.cancel();
+    let _ = tokio::time::timeout(Duration::from_secs(10), worker).await;
+    info!("bye");
+    Ok(())
+}
+
+async fn shutdown_signal() {
+    let ctrl_c = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+    let term = async {
+        if let Ok(mut s) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+        {
+            s.recv().await;
+        }
+    };
+    tokio::select! { _ = ctrl_c => {}, _ = term => {} }
+}

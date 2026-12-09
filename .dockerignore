@@ -1,0 +1,10 @@
+target/
+data/
+.git/
+.env
+*.db
+*.db-*
+compose*.yml
+tests/
+README.md
+CHANGELOG.md
