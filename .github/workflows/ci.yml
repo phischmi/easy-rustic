@@ -44,15 +44,14 @@ jobs:
           curl -sfL "https://github.com/restic/restic/releases/download/v${RESTIC_VERSION}/restic_${RESTIC_VERSION}_linux_amd64.bz2" | bunzip2 > /usr/local/bin/restic
           chmod 755 /usr/local/bin/restic
           restic version
-      - name: S3 server reachable for restic
+      # restic keeps retrying while a bucket does not exist, so create it
+      # first (with a throwaway repository); the tests use fresh paths in it.
+      - name: Create test bucket
         env:
           AWS_ACCESS_KEY_ID: testkey
           AWS_SECRET_ACCESS_KEY: testsecret123
-          RESTIC_PASSWORD: probe
-        run: |
-          curl -s -o /dev/null -w "HTTP %{http_code}\n" http://localhost:9000/ || true
-          timeout 60 restic -r s3:http://localhost:9000/easy-restic-probe/x init || true
-          timeout 60 restic -r s3:http://localhost:9000/easy-restic-probe/x cat config || true
+          RESTIC_PASSWORD: bucket
+        run: timeout 120 restic -r s3:http://localhost:9000/easy-restic-test/bucket init
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
       - name: Tests (unit, local repository, S3)
