@@ -14,7 +14,18 @@ use crate::{
         jobs::{self, Job, Outcome},
     },
     engine::{BackupEngine, BackupSource, EngineError, Progress, RepoState},
+    rollover,
+    settings::Settings,
+    web::fmt,
 };
+
+/// Parameters of a restore job.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct RestoreRequest {
+    pub snapshot: String,
+    pub paths: Vec<String>,
+    pub dest: std::path::PathBuf,
+}
 
 #[derive(Debug, Clone, Default)]
 pub struct Live {
@@ -43,6 +54,7 @@ struct Inner {
     live: watch::Sender<Live>,
     wake: Notify,
     repo: RwLock<RepoState>,
+    quota: Option<u64>,
 }
 
 struct Failure {
@@ -68,7 +80,7 @@ impl From<anyhow::Error> for Failure {
 }
 
 impl Queue {
-    pub fn new(db: Db, engine: Arc<dyn BackupEngine>) -> Self {
+    pub fn new(db: Db, engine: Arc<dyn BackupEngine>, quota: Option<u64>) -> Self {
         Self {
             inner: Arc::new(Inner {
                 db,
@@ -76,8 +88,25 @@ impl Queue {
                 live: watch::Sender::new(Live::default()),
                 wake: Notify::new(),
                 repo: RwLock::new(RepoState::Unknown),
+                quota,
             }),
         }
+    }
+
+    pub fn engine(&self) -> Arc<dyn BackupEngine> {
+        self.inner.engine.clone()
+    }
+
+    pub async fn restore(&self, req: &RestoreRequest, label: &str) -> Result<i64> {
+        let id = jobs::enqueue_with(
+            &self.inner.db,
+            jobs::KIND_RESTORE,
+            label,
+            &serde_json::to_string(req)?,
+        )
+        .await?;
+        self.inner.wake.notify_one();
+        Ok(id)
     }
 
     pub fn subscribe(&self) -> watch::Receiver<Live> {
@@ -204,14 +233,19 @@ impl Queue {
     }
 
     async fn execute(&self, job: &Job) -> Result<Outcome, Failure> {
-        let empty = Outcome {
-            snapshot_id: None,
-            files_processed: None,
-            bytes_processed: None,
-            data_added: None,
-        };
+        let empty = Outcome::default();
         match job.kind.as_str() {
-            jobs::KIND_BACKUP => self.backup(job).await,
+            jobs::KIND_BACKUP => {
+                let o = self.backup(job).await?;
+                if self.inner.quota.is_some() && self.settings().await.storage_limit {
+                    let _ = jobs::enqueue(&self.inner.db, jobs::KIND_ROLLOVER, None, "Speichergrenze")
+                        .await;
+                }
+                Ok(o)
+            }
+            jobs::KIND_RESTORE => self.restore_job(job).await,
+            jobs::KIND_CLEANUP => self.cleanup().await,
+            jobs::KIND_ROLLOVER => self.rollover(job.id).await,
             jobs::KIND_INIT => {
                 self.inner.engine.init().await?;
                 self.check_repo().await;
@@ -255,18 +289,7 @@ impl Queue {
             ));
         }
 
-        let (tx, mut rx) = watch::channel(None);
-        let live = self.inner.live.clone();
-        let forward = tokio::spawn(async move {
-            while rx.changed().await.is_ok() {
-                let p = rx.borrow_and_update().clone();
-                live.send_modify(|l| {
-                    if let Some(r) = l.running.as_mut() {
-                        r.progress = p;
-                    }
-                });
-            }
-        });
+        let (tx, forward) = self.forward_progress();
         let result = self.inner.engine.backup(&src, &tx).await;
         drop(tx);
         let _ = forward.await;
@@ -280,12 +303,171 @@ impl Queue {
             files_processed: Some(summary.total_files_processed),
             bytes_processed: Some(summary.total_bytes_processed),
             data_added: Some(summary.data_added),
+            result: None,
         })
+    }
+
+    /// A progress channel whose updates show up in the live state.
+    fn forward_progress(&self) -> (crate::engine::ProgressTx, tokio::task::JoinHandle<()>) {
+        let (tx, mut rx) = watch::channel(None);
+        let live = self.inner.live.clone();
+        let forward = tokio::spawn(async move {
+            while rx.changed().await.is_ok() {
+                let p = rx.borrow_and_update().clone();
+                live.send_modify(|l| {
+                    if let Some(r) = l.running.as_mut() {
+                        r.progress = p;
+                    }
+                });
+            }
+        });
+        (tx, forward)
+    }
+
+    async fn settings(&self) -> Settings {
+        db::settings::load(&self.inner.db, crate::settings::KEY)
+            .await
+            .unwrap_or_default()
+    }
+
+    async fn restore_job(&self, job: &Job) -> Result<Outcome, Failure> {
+        let req: RestoreRequest = job
+            .payload
+            .as_deref()
+            .and_then(|p| serde_json::from_str(p).ok())
+            .ok_or_else(|| Failure {
+                message: "Der Auftrag zum Zurückholen ist unvollständig.".into(),
+                stderr: String::new(),
+            })?;
+        let (tx, forward) = self.forward_progress();
+        let result = self
+            .inner
+            .engine
+            .restore(&req.snapshot, &req.paths, &req.dest, &tx)
+            .await;
+        drop(tx);
+        let _ = forward.await;
+        let sum = result?;
+        Ok(Outcome {
+            files_processed: Some(sum.files),
+            bytes_processed: Some(sum.bytes),
+            result: Some(format!("Liegt in {}", req.dest.display())),
+            ..Default::default()
+        })
+    }
+
+    /// Retention: forget, prune, check.
+    async fn cleanup(&self) -> Result<Outcome, Failure> {
+        let keep = self.settings().await.retention;
+        let engine = &self.inner.engine;
+        let gone = engine.forget_plan(keep).await?;
+        if !gone.is_empty() {
+            engine.delete_snapshots(&gone).await?;
+        }
+        let freed = engine.prune().await?;
+        engine.check().await?;
+        self.refresh().await?;
+        let states = match gone.len() {
+            0 => "Keine alten Stände zu entfernen".to_string(),
+            1 => "1 alter Stand entfernt".to_string(),
+            n => format!("{n} alte Stände entfernt"),
+        };
+        Ok(Outcome {
+            result: Some(format!(
+                "{states}, {} freigegeben, Integrität geprüft",
+                fmt::bytes(freed)
+            )),
+            ..Default::default()
+        })
+    }
+
+    /// The storage limit, after backups.
+    async fn rollover(&self, job_id: i64) -> Result<Outcome, Failure> {
+        let db = &self.inner.db;
+        let Some(quota) = self.inner.quota else {
+            return Ok(Outcome::default());
+        };
+        let done = |text: &str| {
+            Ok(Outcome {
+                result: Some(text.to_string()),
+                ..Default::default()
+            })
+        };
+        let mut state = rollover::load(db).await?;
+        let engine = &self.inner.engine;
+        let stored = engine.stats().await?.stored_bytes;
+        if !rollover::over(stored, quota, rollover::START_PCT) {
+            if state.blocked || state.too_small {
+                state.blocked = false;
+                state.too_small = false;
+                rollover::store(db, &state).await?;
+            }
+            return done("Genug Platz, nichts zu tun");
+        }
+        let since: i64 = sqlx::query_scalar(
+            "SELECT coalesce(max(id), 0) FROM jobs WHERE kind = 'rollover' AND status = 'ok' AND id < ?",
+        )
+        .bind(job_id)
+        .fetch_one(db)
+        .await
+        .map_err(anyhow::Error::from)?;
+        if rollover::recent_suspicious(db, since).await? {
+            tracing::warn!("storage limit held back: suspiciously large backup");
+            state.blocked = true;
+            rollover::store(db, &state).await?;
+            return done(
+                "Ausgesetzt: Das letzte Backup war auffällig groß, darum wurde nichts gelöscht",
+            );
+        }
+        state.blocked = false;
+
+        let snaps = engine.snapshots().await?;
+        let cands = rollover::candidates(&snaps, db::now());
+        let need = rollover::to_free(stored, quota);
+        // Smallest number of oldest states whose removal frees enough.
+        let mut k = cands.len();
+        if k > 0 && engine.prune_estimate(&cands).await? >= need {
+            let (mut lo, mut hi) = (1, k);
+            while lo < hi {
+                let mid = (lo + hi) / 2;
+                if engine.prune_estimate(&cands[..mid]).await? >= need {
+                    hi = mid;
+                } else {
+                    lo = mid + 1;
+                }
+            }
+            k = lo;
+        }
+        let mut freed = 0;
+        if k > 0 {
+            engine.delete_snapshots(&cands[..k]).await?;
+            freed = engine.prune().await?;
+            self.refresh().await?;
+            tracing::warn!(removed = k, freed, ids = ?&cands[..k], "storage limit removed old states");
+            state.last = Some(rollover::Rollover {
+                at: db::now(),
+                removed: k,
+                freed_bytes: freed,
+            });
+        }
+        let after = engine.stats().await?.stored_bytes;
+        state.too_small = rollover::over(after, quota, rollover::START_PCT);
+        rollover::store(db, &state).await?;
+        let mut text = match k {
+            0 => "Keine alten Stände, die gelöscht werden dürfen".to_string(),
+            1 => format!("1 alter Stand gelöscht, {} frei", fmt::bytes(freed)),
+            n => format!("{n} alte Stände gelöscht, {} frei", fmt::bytes(freed)),
+        };
+        if state.too_small {
+            text.push_str(". Das Kontingent reicht trotzdem nicht");
+        }
+        done(&text)
     }
 
     /// Store current repository figures.
     async fn refresh(&self) -> Result<()> {
         let snaps = self.inner.engine.snapshots().await?;
+        db::snapshots::replace(&self.inner.db, &snaps).await?;
         let stats = self.inner.engine.stats().await?;
         let oldest = snaps.iter().map(|s| s.time).min();
         db::stats::insert(

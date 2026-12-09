@@ -7,6 +7,11 @@ use super::{Db, now};
 pub const KIND_BACKUP: &str = "backup";
 pub const KIND_INIT: &str = "init";
 pub const KIND_REFRESH: &str = "refresh";
+pub const KIND_RESTORE: &str = "restore";
+/// Retention: forget, prune, check.
+pub const KIND_CLEANUP: &str = "cleanup";
+/// Storage limit after backups.
+pub const KIND_ROLLOVER: &str = "rollover";
 
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct Job {
@@ -24,6 +29,8 @@ pub struct Job {
     pub data_added: Option<i64>,
     pub error: Option<String>,
     pub stderr: Option<String>,
+    pub payload: Option<String>,
+    pub result: Option<String>,
 }
 
 impl Job {
@@ -33,7 +40,7 @@ impl Job {
 }
 
 const COLS: &str = "id, kind, source_id, label, status, queued_at, started_at, finished_at, \
-                    snapshot_id, files_processed, bytes_processed, data_added, error, stderr";
+                    snapshot_id, files_processed, bytes_processed, data_added, error, stderr, payload, result";
 
 /// Queue a job unless the same kind for the same source is already waiting
 /// or running. Returns whether a job was added.
@@ -55,6 +62,20 @@ pub async fn enqueue(db: &Db, kind: &str, source_id: Option<i64>, label: &str) -
     Ok(added > 0)
 }
 
+/// Queue a job that carries its parameters; never merged with others.
+pub async fn enqueue_with(db: &Db, kind: &str, label: &str, payload: &str) -> Result<i64> {
+    Ok(sqlx::query_scalar(
+        "INSERT INTO jobs (kind, label, status, queued_at, payload) VALUES (?, ?, 'queued', ?, ?) \
+         RETURNING id",
+    )
+    .bind(kind)
+    .bind(label)
+    .bind(now())
+    .bind(payload)
+    .fetch_one(db)
+    .await?)
+}
+
 /// Take the oldest queued job and mark it running.
 pub async fn start_next(db: &Db) -> Result<Option<Job>> {
     Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -67,8 +88,10 @@ pub async fn start_next(db: &Db) -> Result<Option<Job>> {
     .await?)
 }
 
+#[derive(Debug, Clone, Default)]
 pub struct Outcome {
     pub snapshot_id: Option<String>,
+    pub result: Option<String>,
     pub files_processed: Option<u64>,
     pub bytes_processed: Option<u64>,
     pub data_added: Option<u64>,
@@ -77,13 +100,14 @@ pub struct Outcome {
 pub async fn finish_ok(db: &Db, id: i64, o: &Outcome) -> Result<()> {
     sqlx::query(
         "UPDATE jobs SET status = 'ok', finished_at = ?, snapshot_id = ?, files_processed = ?, \
-         bytes_processed = ?, data_added = ? WHERE id = ?",
+         bytes_processed = ?, data_added = ?, result = ? WHERE id = ?",
     )
     .bind(now())
     .bind(&o.snapshot_id)
     .bind(o.files_processed.map(|v| v as i64))
     .bind(o.bytes_processed.map(|v| v as i64))
     .bind(o.data_added.map(|v| v as i64))
+    .bind(&o.result)
     .bind(id)
     .execute(db)
     .await?;

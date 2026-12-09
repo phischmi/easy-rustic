@@ -58,7 +58,11 @@ pub async fn state(dir: &Path, rustic: RusticConfig) -> AppState {
         mqtt_password: None,
         rustic: rustic.clone(),
     };
-    let queue = Queue::new(db.clone(), Arc::new(RusticEngine::new(rustic)));
+    let queue = Queue::new(
+        db.clone(),
+        Arc::new(RusticEngine::new(rustic)),
+        Some(10_000_000_000),
+    );
     AppState {
         settings: SettingsStore::load(db.clone(), None).await.unwrap(),
         db,

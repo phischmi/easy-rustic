@@ -6,6 +6,7 @@ pub mod engine;
 pub mod error;
 pub mod ha;
 pub mod queue;
+pub mod rollover;
 pub mod scheduler;
 pub mod settings;
 pub mod sources;

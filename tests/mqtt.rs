@@ -217,12 +217,7 @@ async fn failure_of_one_source_is_not_hidden() {
             .unwrap();
         let j = jobs::start_next(&s.db).await.unwrap().unwrap();
         if ok {
-            let o = jobs::Outcome {
-                snapshot_id: None,
-                files_processed: None,
-                bytes_processed: None,
-                data_added: None,
-            };
+            let o = jobs::Outcome::default();
             jobs::finish_ok(&s.db, j.id, &o).await.unwrap();
         } else {
             jobs::finish_failed(&s.db, j.id, "kaputt", "")

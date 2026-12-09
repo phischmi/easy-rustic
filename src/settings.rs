@@ -5,10 +5,19 @@ use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
 
-use crate::{config::Secret, db};
+use crate::{config::Secret, db, engine::Retention};
 
-const KEY: &str = "app";
+pub const KEY: &str = "app";
 pub const DEFAULT_SCHEDULE: &str = "0 2 * * *";
+/// Sundays 04:00.
+pub const DEFAULT_CLEANUP_SCHEDULE: &str = "0 4 * * 0";
+
+/// The three presets on the retention page; "Ausgewogen" is the default.
+pub const PRESETS: [(&str, Retention); 3] = [
+    ("Sparsam", Retention { daily: 7, weekly: 0, monthly: 6, yearly: 0 }),
+    ("Ausgewogen", Retention { daily: 14, weekly: 8, monthly: 12, yearly: 0 }),
+    ("Gründlich", Retention { daily: 30, weekly: 26, monthly: 24, yearly: 5 }),
+];
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -19,6 +28,11 @@ pub struct Settings {
     /// Paths shown as "not backed up" unless a source covers them.
     pub gap_paths: Vec<String>,
     pub ha: HaSettings,
+    pub retention: Retention,
+    /// Cron expression for forget, prune and check.
+    pub cleanup_schedule: String,
+    /// Storage limit: delete the oldest states when the quota runs full.
+    pub storage_limit: bool,
 }
 
 impl Default for Settings {
@@ -28,6 +42,9 @@ impl Default for Settings {
             schedule: DEFAULT_SCHEDULE.into(),
             gap_paths: Vec::new(),
             ha: HaSettings::default(),
+            retention: PRESETS[1].1,
+            cleanup_schedule: DEFAULT_CLEANUP_SCHEDULE.into(),
+            storage_limit: true,
         }
     }
 }

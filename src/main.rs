@@ -109,7 +109,7 @@ async fn serve() -> Result<()> {
     }
 
     let engine = Arc::new(RusticEngine::new(cfg.rustic.clone()));
-    let queue = Queue::new(db.clone(), engine);
+    let queue = Queue::new(db.clone(), engine, cfg.storage_quota_bytes);
     let settings = SettingsStore::load(db.clone(), cfg.mqtt_password.clone()).await?;
     let state = AppState {
         db: db.clone(),
