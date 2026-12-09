@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.6
+
+- The image contains the time zone database: snapshot times follow `TZ` instead of UTC, and the log no
+  longer fills with time zone warnings.
+
 ## 0.3.5
 
 - The storage target is set up in the UI (Einstellungen → Speicherziel): S3 address, bucket, folder,
