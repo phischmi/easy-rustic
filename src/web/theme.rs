@@ -40,8 +40,24 @@ impl Theme {
         (self != Theme::System).then(|| self.as_str())
     }
 
-    pub fn is(self, s: &str) -> bool {
-        self.as_str() == s
+    /// Next step of the toggle without JavaScript, where the device
+    /// scheme is unknown.
+    pub fn next(self) -> Self {
+        match self {
+            Theme::System => Theme::Light,
+            Theme::Light => Theme::Dark,
+            Theme::Dark => Theme::System,
+        }
+    }
+}
+
+impl crate::i18n::Tr {
+    pub fn theme_name(&self, th: &Theme) -> &'static str {
+        match th {
+            Theme::System => self.theme_system,
+            Theme::Light => self.theme_light,
+            Theme::Dark => self.theme_dark,
+        }
     }
 }
 

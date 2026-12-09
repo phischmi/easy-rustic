@@ -4,7 +4,8 @@
 
 - The image contains the time zone database: snapshot times follow `TZ` instead of UTC, and the log no
   longer fills with time zone warnings.
-- Theme, language and sign-out moved into a bar with icons at the top of the page.
+- Theme, language and sign-out moved into a bar with icons at the top of the page; one button cycles
+  through system, light and dark.
 - Retention presets and the preview say how far back they reach („reicht 1 Jahr zurück“) instead of a
   month that read like an end date.
 

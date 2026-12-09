@@ -101,11 +101,6 @@ input[type="password"] {
   display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 12px;
   padding: 12px clamp(16px, 4vw, 56px); border-bottom: 1px solid var(--border);
 }
-.theme-switch { display: flex; padding: 3px; gap: 2px; border-radius: 10px; background: var(--surface-2); }
-.theme-switch button {
-  width: 38px; height: 36px; border: 0; border-radius: 8px; background: none;
-  color: var(--text-muted); display: flex; align-items: center; justify-content: center;
-}
 .icon-button {
   min-width: 42px; height: 42px; padding: 0 10px; border: 1px solid var(--border); border-radius: 10px;
   background: none; color: var(--text-muted); display: flex; align-items: center; justify-content: center; gap: 6px;
@@ -113,7 +108,8 @@ input[type="password"] {
 }
 .icon-button::-webkit-details-marker { display: none; }
 .topbar svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.icon-button:hover, .theme-switch button:hover, .lang-menu[open] .icon-button { color: var(--text); }
+.icon-button:hover, .lang-menu[open] .icon-button { color: var(--text); }
+#theme-toggle:not([data-mode="system"]) .i-system, #theme-toggle:not([data-mode="light"]) .i-light, #theme-toggle:not([data-mode="dark"]) .i-dark { display: none; }
 .lang-code { font-size: 12px; font-weight: 600; }
 .lang-menu { position: relative; }
 .lang-menu form {
@@ -126,7 +122,7 @@ input[type="password"] {
   color: var(--text-muted); font-size: 14px;
 }
 .lang-menu form button:hover { background: var(--surface-2); color: var(--text); }
-.theme-switch button[aria-pressed="true"], .lang-menu form button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: 0 0 0 1px var(--border-strong); }
+.lang-menu form button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: 0 0 0 1px var(--border-strong); }
 
 .content { flex: 1; min-width: 0; max-width: 1280px; padding: 32px clamp(16px, 4vw, 56px); display: flex; flex-direction: column; gap: 28px; }
 .page-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; }
