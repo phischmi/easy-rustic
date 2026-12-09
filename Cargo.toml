@@ -1,6 +1,6 @@
 [package]
 name = "easy-rustic"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 description = "Simple web UI for backups with rustic (restic-compatible) and Home Assistant integration"
 license = "AGPL-3.0-or-later"
@@ -12,7 +12,7 @@ anyhow = "1"
 argon2 = { version = "0.6", default-features = false, features = ["alloc", "password-hash"] }
 askama = "0.16"
 async-trait = "0.1"
-axum = { version = "0.8", features = ["macros"] }
+axum = { version = "0.8", features = ["macros", "multipart"] }
 base64 = "0.23"
 chrono = { version = "0.4", features = ["serde"] }
 chrono-tz = "0.10"
@@ -29,6 +29,7 @@ sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio",
 thiserror = "2"
 tokio = { version = "1", features = ["full"] }
 tokio-util = "0.7"
+toml = "1.2.3"
 tower-http = { version = "0.7", features = ["trace", "limit", "set-header"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }

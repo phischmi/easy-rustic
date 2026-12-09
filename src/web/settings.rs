@@ -3,7 +3,8 @@
 use askama::Template;
 use axum::{
     Form, Router,
-    extract::{Query, State},
+    extract::{Multipart, Query, State},
+    http::header,
     response::{Html, IntoResponse, Redirect, Response},
     routing::{get, post},
 };
@@ -13,10 +14,12 @@ use super::{fmt, pages::Layout, theme::Theme};
 use crate::{
     app::AppState,
     config::env_prefix,
+    db,
     error::AppResult,
     ha::Connection,
     scheduler,
     settings::{DEFAULT_SCHEDULE, Settings},
+    transfer,
 };
 
 pub fn routes() -> Router<AppState> {
@@ -25,6 +28,9 @@ pub fn routes() -> Router<AppState> {
         .route("/einstellungen/mqtt", post(save_mqtt))
         .route("/einstellungen/zeitplan", post(save_schedule))
         .route("/einstellungen/luecken", post(save_gaps))
+        .route("/einstellungen/export", get(export))
+        .route("/einstellungen/import", post(import_preview))
+        .route("/einstellungen/import/anwenden", post(import_apply))
 }
 
 #[derive(Template)]
@@ -228,6 +234,145 @@ async fn save_gaps(State(st): State<AppState>, Form(f): Form<GapsForm>) -> AppRe
         .collect();
     st.settings.update(|s| s.gap_paths = paths).await?;
     Ok(back("luecken"))
+}
+
+async fn export(State(st): State<AppState>) -> AppResult<Response> {
+    let now = db::now();
+    let text = transfer::export(&st.db, &st.settings, &fmt::when(now, now)).await?;
+    let name = format!("easy-rustic-{}.toml", fmt::day_key(now));
+    Ok((
+        [
+            (
+                header::CONTENT_TYPE,
+                "application/toml; charset=utf-8".to_string(),
+            ),
+            (
+                header::CONTENT_DISPOSITION,
+                format!("attachment; filename=\"{name}\""),
+            ),
+        ],
+        text,
+    )
+        .into_response())
+}
+
+#[derive(Template)]
+#[template(path = "import_preview.html")]
+struct ImportPage {
+    layout: Layout,
+    error: Option<String>,
+    warnings: Vec<String>,
+    /// name, path, what happens, tone
+    sources: Vec<(String, String, &'static str, &'static str)>,
+    removed: Vec<String>,
+    settings: Vec<(&'static str, String)>,
+    toml: String,
+}
+
+/// Larger files are not configurations.
+const MAX_IMPORT: usize = 512 * 1024;
+
+async fn import_preview(
+    State(st): State<AppState>,
+    theme: Theme,
+    mut form: Multipart,
+) -> AppResult<Response> {
+    let mut text = None;
+    while let Ok(Some(field)) = form.next_field().await {
+        if field.name() == Some("datei") {
+            text = field.bytes().await.ok();
+        }
+    }
+    let mut page = ImportPage {
+        layout: Layout::new(&st, theme, "settings").await?,
+        error: None,
+        warnings: vec![],
+        sources: vec![],
+        removed: vec![],
+        settings: vec![],
+        toml: String::new(),
+    };
+    let text = match text {
+        Some(b) if b.len() <= MAX_IMPORT => String::from_utf8(b.to_vec()).ok(),
+        _ => None,
+    };
+    let Some(text) = text else {
+        page.error =
+            Some("Die Datei ließ sich nicht lesen. Wähle eine exportierte .toml-Datei.".into());
+        return Ok(Html(page.render()?).into_response());
+    };
+    match transfer::check(&text, &st.cfg.sources_root) {
+        Err(e) => page.error = Some(e),
+        Ok(c) => {
+            let old = db::sources::all(&st.db).await?;
+            let cfg = &c.config;
+            page.sources = cfg
+                .sources
+                .iter()
+                .map(|n| {
+                    let (what, tone) = if old.iter().any(|o| o.name == n.name.trim()) {
+                        ("wird ersetzt", "info")
+                    } else {
+                        ("neu", "ok")
+                    };
+                    (n.name.trim().to_string(), n.path.clone(), what, tone)
+                })
+                .collect();
+            page.removed = old
+                .into_iter()
+                .filter(|o| !cfg.sources.iter().any(|n| n.name.trim() == o.name))
+                .map(|o| o.name)
+                .collect();
+            let r = cfg.retention;
+            page.settings = vec![
+                ("Backup", scheduler::describe(&cfg.schedule)),
+                ("Aufräumen", scheduler::describe(&cfg.cleanup_schedule)),
+                (
+                    "Aufbewahrung",
+                    format!(
+                        "{} Tage, {} Wochen, {} Monate, {} Jahre",
+                        r.daily, r.weekly, r.monthly, r.yearly
+                    ),
+                ),
+                (
+                    "Speichergrenze",
+                    if cfg.storage_limit { "an" } else { "aus" }.into(),
+                ),
+                (
+                    "Ordner-Hinweise",
+                    if cfg.gap_paths.is_empty() {
+                        "keine".into()
+                    } else {
+                        cfg.gap_paths.join(", ")
+                    },
+                ),
+                (
+                    "Home Assistant",
+                    "Problem-Regeln und ausgeblendete Entitäten".into(),
+                ),
+            ];
+            page.warnings = c.warnings;
+            page.toml = text;
+        }
+    }
+    Ok(Html(page.render()?).into_response())
+}
+
+#[derive(Deserialize)]
+struct ApplyForm {
+    toml: String,
+}
+
+async fn import_apply(State(st): State<AppState>, Form(f): Form<ApplyForm>) -> AppResult<Response> {
+    match transfer::check(&f.toml, &st.cfg.sources_root) {
+        Ok(c) => {
+            transfer::apply(&st.db, &st.settings, c.config).await?;
+            tracing::info!("configuration imported");
+            st.ha.republish.notify_one();
+            Ok(back("import"))
+        }
+        Err(_) => Ok(Redirect::to("/einstellungen#konfiguration").into_response()),
+    }
 }
 
 #[cfg(test)]

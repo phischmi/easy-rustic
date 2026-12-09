@@ -39,6 +39,16 @@ pub fn rustic_config(repo: &str, password: &str, cache: &Path) -> RusticConfig {
 pub const PASSWORD: &str = "lokal-testen-123";
 
 pub async fn state(dir: &Path, rustic: RusticConfig) -> AppState {
+    let engine = Arc::new(RusticEngine::new(rustic.clone()));
+    state_with(dir, rustic, engine, Some(10_000_000_000)).await
+}
+
+pub async fn state_with(
+    dir: &Path,
+    rustic: RusticConfig,
+    engine: Arc<dyn easy_rustic::engine::BackupEngine>,
+    quota: Option<u64>,
+) -> AppState {
     let url = format!("sqlite://{}", dir.join("test.db").display());
     let db = db::connect(&url).await.unwrap();
     let cfg = Config {
@@ -50,7 +60,7 @@ pub async fn state(dir: &Path, rustic: RusticConfig) -> AppState {
         user_name: None,
         timezone: chrono_tz::Europe::Berlin,
         log_json: false,
-        storage_quota_bytes: Some(10_000_000_000),
+        storage_quota_bytes: quota,
         target_name: "Test".into(),
         default_source: None,
         sources_root: dir.to_path_buf(),
@@ -59,11 +69,7 @@ pub async fn state(dir: &Path, rustic: RusticConfig) -> AppState {
         mqtt_password: None,
         rustic: rustic.clone(),
     };
-    let queue = Queue::new(
-        db.clone(),
-        Arc::new(RusticEngine::new(rustic)),
-        Some(10_000_000_000),
-    );
+    let queue = Queue::new(db.clone(), engine, cfg.storage_quota_bytes);
     AppState {
         settings: SettingsStore::load(db.clone(), None).await.unwrap(),
         db,

@@ -367,6 +367,15 @@ input.toggle:checked { background: var(--accent); }
 input.toggle:checked::after { left: 21px; background: var(--on-accent); }
 input.toggle:disabled { opacity: .5; cursor: not-allowed; }
 
+
+/* Import preview */
+.plain-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.plain-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; overflow-wrap: anywhere; }
+.kv-list { margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.kv-list div { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.kv-list dt { width: 160px; color: var(--text-muted); }
+.kv-list dd { margin: 0; }
+
 /* Narrow screens: navigation on top, cards in one column */
 @media (max-width: 800px) {
   .shell { flex-direction: column; }

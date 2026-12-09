@@ -140,6 +140,9 @@ async fn m2_pages_render() {
         "/home-assistant",
         "/verlauf",
         "/fragmente/speicher",
+        "/zurueckholen",
+        "/aufbewahrung",
+        "/aufbewahrung?vorlage=2&d=3",
     ] {
         let resp = app.clone().oneshot(get(p, &c)).await.unwrap();
         assert_eq!(resp.status(), StatusCode::OK, "{p}");

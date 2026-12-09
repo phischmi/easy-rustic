@@ -11,10 +11,10 @@ every commit: restic verifies and restores what easy-rustic wrote.
 > **Note:** rustic_core is still at version 0.x and its authors don't yet recommend it for production.
 > The repository format is restic's, and restic can check it at any time (`restic check --read-data`).
 
-> **Status:** milestone 2 of 4. Working now: login, light/dark theme, sources with a folder browser and
-> NAS-snapshot mode, a nightly schedule, history, and Home Assistant over MQTT with problem rules. Next
-> up: restoring files, retention and the storage limit (M3), Postgres dumps and automatic restore tests
-> (M4).
+> **Status:** milestone 3 of 4. Working now: login, light/dark theme, sources with a folder browser and
+> NAS-snapshot mode, a nightly schedule, history, Home Assistant over MQTT with problem rules,
+> restoring files (browse, search, download, ZIP), retention with a weekly cleanup, the storage limit
+> and configuration export/import. Next up: Postgres dumps and automatic restore tests (M4).
 
 The UI is in German.
 
@@ -55,7 +55,8 @@ never shows them.
 | `EASY_RUSTIC_SOURCES_ROOT` | `/sources` | the folder browser shows only folders below this |
 | `EASY_RUSTIC_MQTT_PASSWORD_FILE` / `…_PASSWORD` | | MQTT password; overrides the one entered in the UI |
 | `EASY_RUSTIC_DEFAULT_SOURCE` | | optional: created as the first source if there is none yet |
-| `EASY_RUSTIC_STORAGE_QUOTA_GB` | | storage quota; shown as percent with a forecast |
+| `EASY_RUSTIC_STORAGE_QUOTA_GB` | | storage quota; shown as percent with a forecast, needed for the storage limit |
+| `EASY_RUSTIC_RESTORE_DIR` | `/restore` | restored files go into a new dated folder below this |
 | `EASY_RUSTIC_TARGET_NAME` | repository host | name of the storage target in the sidebar |
 | `EASY_RUSTIC_USER_NAME` | | name in the greeting |
 | `EASY_RUSTIC_HOSTNAME` | `nas` | host name recorded in snapshots (the container's own changes on every recreate) |
@@ -73,7 +74,7 @@ to expand.
 | Path | Mode | Content |
 |---|---|---|
 | `/sources/...` | read-only | the NAS volumes; you pick folders and snapshot folders in the UI |
-| `/restore` | read-write | where restored files go (M3) |
+| `/restore` | read-write | where restored files go, one folder per restore, e.g. `/restore/2026-12-09_1430/…` |
 | `/data` | read-write | database, repository cache, staging for dumps |
 
 The container runs as root because it has to read files of every owner. The example drops all
@@ -108,12 +109,12 @@ easy-rustic announces itself through MQTT Discovery; no YAML in Home Assistant i
 | `sensor.rustic_status` | `ok`, `running` or `error` |
 | `binary_sensor.rustic_problem` | on when a problem rule applies; attribute `messages` says why |
 | `sensor.rustic_letztes_backup` | time of the last successful backup |
-| `sensor.rustic_speicher_belegt` | storage used in percent |
+| `sensor.rustic_speicher_belegt` | storage used in percent; attribute `last_rollover` (time, removed states, freed bytes) |
 | `sensor.rustic_fortschritt` | progress of the running backup |
 | `sensor.rustic_restore_test` | result of the last restore test (M4) |
 | `button.rustic_backup_starten` | starts a backup of all sources |
-| `binary_sensor.rustic_ransomware_verdacht` | suspiciously large backup (M3) |
-| `binary_sensor.rustic_kontingent_zu_klein` | quota too small despite the storage limit (M3) |
+| `binary_sensor.rustic_ransomware_verdacht` | the storage limit held back after a suspiciously large backup |
+| `binary_sensor.rustic_kontingent_zu_klein` | quota too small despite the storage limit |
 
 The **Home Assistant** page lets you switch entities off and set when the problem sensor turns on (no
 backup for 36 hours, a failed backup, storage above 80 %, …). **Testmeldung senden** turns it on for a
@@ -121,6 +122,37 @@ minute so you can check your automation; the page also has an example automation
 
 If the broker is unreachable, backups keep running; easy-rustic reconnects on its own. When the
 container stops, the entities show as unavailable.
+
+## Restoring files
+
+**Datei zurückholen** shows one point in time per day. Pick one, open folders or search by name (the
+file list of a state is read once and kept in the database), tick files or folders and press
+**Zurückholen**. They go into a new folder below `/restore`, e.g.
+`/restore/2026-12-09_1430/sources/volume1/Fotos/…`; nothing is ever overwritten. A single file can be
+downloaded directly, a folder as a ZIP. Restoring to the original place comes later.
+
+## Retention, cleanup and storage limit
+
+**Aufbewahrung** has three presets (Sparsam 7 days/6 months, Ausgewogen 14 days/8 weeks/12 months,
+Gründlich 30 days/26 weeks/24 months/5 years) and fine tuning per rule; the page shows the matching
+`restic forget` command. The cleanup (forget, prune, integrity check) runs every Sunday at 04:00; a run
+missed while the container was down is made up. Home Assistant can report when it has not run for
+14 days.
+
+The **storage limit** needs `EASY_RUSTIC_STORAGE_QUOTA_GB` and is on by default. After a backup, if
+the repository fills more than 85 % of the quota, easy-rustic deletes the oldest states until about
+75 % is reached (at most 20 per run) and prunes once. The states of the last 14 days and the newest
+state of every source always stay. If the new backup added more than three times the usual amount of
+data (median of the last 14 runs of that source), nothing is deleted and Home Assistant is told:
+after ransomware, the old states may be the only intact ones. Each run is logged and shown in the
+history.
+
+## Configuration file
+
+Under **Einstellungen → Konfiguration als Datei** you can export sources, schedules, retention, Home
+Assistant rules and the warning folders as TOML, and import such a file on another installation.
+Passwords and MQTT settings are not part of it. An import shows a preview first and then replaces
+everything; sources with the same name keep their history.
 
 ## Behind Traefik
 

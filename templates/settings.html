@@ -4,12 +4,12 @@
 <header class="page-head">
   <div>
     <h1>Einstellungen</h1>
-    <p class="muted">Verbindung zu Home Assistant, Zeitplan und Hinweise auf nicht gesicherte Ordner.</p>
+    <p class="muted">Verbindung zu Home Assistant, Zeitplan, Hinweise auf nicht gesicherte Ordner und die Konfiguration als Datei.</p>
   </div>
 </header>
 
 {% if let Some(e) = error %}<p class="alert" role="alert">{{ e }}</p>{% endif %}
-{% if saved.is_some() %}<p class="notice" role="status">Gespeichert.</p>{% endif %}
+{% if let Some(what) = saved %}<p class="notice" role="status">{% if what == "import" %}Die Konfiguration wurde übernommen.{% else %}Gespeichert.{% endif %}</p>{% endif %}
 
 <section class="card stack" id="mqtt">
   <div class="card-head">
@@ -83,6 +83,20 @@
       <textarea name="gaps" rows="3" spellcheck="false" placeholder="/sources/volume1/vm">{{ gaps }}</textarea>
     </label>
     <div class="form-actions"><button class="primary" type="submit">Speichern</button></div>
+  </form>
+</section>
+
+<section class="card stack" id="konfiguration">
+  <h2>Konfiguration als Datei</h2>
+  <p class="muted">Quellen, Zeitpläne, Aufbewahrung, Home-Assistant-Regeln und die Ordner-Hinweise in einer TOML-Datei. Passwörter und der MQTT-Zugang sind nicht enthalten. Die Backups selbst bleiben davon unberührt.</p>
+  <p><a class="button" href="/einstellungen/export" download>Exportieren (.toml)</a></p>
+  <form class="form" method="post" action="/einstellungen/import" enctype="multipart/form-data">
+    <label class="field">
+      <span>Datei importieren</span>
+      <input type="file" name="datei" accept=".toml,text/plain" required>
+    </label>
+    <p class="hint">Du siehst erst eine Vorschau. Erst danach wird alles ersetzt.</p>
+    <div class="form-actions"><button class="secondary" type="submit">Vorschau anzeigen</button></div>
   </form>
 </section>
 {% endblock %}

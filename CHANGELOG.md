@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.3.0 – Milestone 3: restore, retention, storage limit
+
+- „Datei zurückholen“: one point in time per day (with time, weekly or monthly state), folder browser
+  with breadcrumb and search over a file list cached in SQLite (built once per state, in the
+  background), multi-select with count and size. Restores go into a new dated folder below `/restore`
+  and never overwrite anything; single files download directly, folders as a streamed ZIP.
+- „Aufbewahrung“: presets Sparsam, Ausgewogen (default) and Gründlich, fine tuning per rule, the
+  matching `restic forget` command, a preview of the points in time kept and of states removed by the
+  next cleanup.
+- Cleanup (forget, prune, check) every Sunday at 04:00, or at once from the page; missed runs are made
+  up. Result in the history.
+- Storage limit (needs a quota, on by default): above 85 % the oldest states go until about 75 %, at
+  most 20 per run; the last 14 days and the newest state of each source stay. After a backup with
+  more than three times the usual new data nothing is deleted. Logged; `last_rollover` on the storage
+  sensor.
+- Home Assistant: rules for overdue cleanup, storage limit used, held back and quota too small;
+  `ransomware_verdacht` and `kontingent_zu_klein` now report real states.
+- Configuration export and import as TOML with preview (sources, schedules, retention, HA rules,
+  warning folders; no passwords, no MQTT).
+
 ## 0.2.0 – Milestone 2: sources, schedule, Home Assistant
 
 - Sources in the UI: cards with size, last backup and exclusions; add, edit and remove with a folder
