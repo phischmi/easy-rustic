@@ -210,10 +210,15 @@ fn endpoint(input: &str) -> Option<String> {
     ok.then(|| format!("{scheme}://{host}"))
 }
 
+/// S3 bucket naming rules: 3–63 lowercase letters, digits, dots and
+/// hyphens, starting and ending with a letter or digit.
 fn bucket_ok(b: &str) -> bool {
+    let edge = |c: Option<char>| c.is_some_and(|c| c.is_ascii_lowercase() || c.is_ascii_digit());
     (3..=63).contains(&b.len())
         && b.chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '.' | '-'))
+        && edge(b.chars().next())
+        && edge(b.chars().last())
 }
 
 async fn save_storage(

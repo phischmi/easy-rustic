@@ -42,7 +42,7 @@ pub static TR: Tr = Tr {
     tg_pw_hint: "Without this password the backups cannot be read, not even with restic in an emergency. For an existing repository enter its password. Changing it here does not change the repository, only the password easy-rustic opens it with.",
     tg_repo_env: "The address comes from <code>RUSTIC_REPOSITORY</code> and wins over the fields here.",
     tg_err_endpoint: "Enter the S3 address without a path, e.g. s3.swiss-backup04.infomaniak.com.",
-    tg_err_bucket: "The bucket name needs 3 to 63 characters: letters, digits, dots, hyphens and underscores.",
+    tg_err_bucket: "The bucket name needs 3 to 63 characters: lowercase letters, digits, dots and hyphens, e.g. nas-backup. You choose it freely; it is not the provider's user or project name.",
     tg_err_path: "The folder in the bucket must not contain “..”.",
     tg_err_pw: "The repository password needs at least 10 characters.",
     tg_pw_title: "Your repository password",

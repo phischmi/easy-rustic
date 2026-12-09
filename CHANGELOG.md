@@ -7,6 +7,7 @@
 - The repository password can be left empty: easy-rustic then creates a strong one and shows it once.
   Secret key and password are stored in the database under `/data` and never shown again.
 - `RUSTIC_REPOSITORY`, `RUSTIC_PASSWORD(_FILE)` and the `AWS_*` variables still work and win over the UI.
+- The form checks the bucket name against the S3 rules (lowercase, no underscores).
 - „Jetzt sichern“ without a storage target leads to the form instead of queueing failing jobs.
 - Login works over plain `http://` in the LAN without `EASY_RUSTIC_PUBLIC_URL`: the session cookie gets
   `Secure` only when the request came over HTTPS (`X-Forwarded-Proto` from the proxy). A public URL

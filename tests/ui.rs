@@ -405,7 +405,7 @@ async fn storage_target_is_set_up_in_the_ui() {
         .clone()
         .oneshot(authed_form(
             "/einstellungen/speicherziel",
-            "endpoint=s3.example.com&bucket=a/b&path=x",
+            "endpoint=s3.example.com&bucket=sb_project_SBI-1&path=x",
             &c,
         ))
         .await
