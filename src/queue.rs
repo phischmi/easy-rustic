@@ -141,7 +141,7 @@ impl Queue {
     }
 
     pub async fn cleanup(&self) -> Result<bool> {
-        self.enqueue(jobs::KIND_CLEANUP, "Aufräumen").await
+        self.enqueue(jobs::KIND_CLEANUP, "cleanup").await
     }
 
     pub async fn enqueue(&self, kind: &str, label: &str) -> Result<bool> {
@@ -177,7 +177,7 @@ impl Queue {
                 .is_ok_and(|s| s.is_empty());
         if matches!(self.repo_state(), RepoState::Ready)
             && missing
-            && let Err(e) = self.enqueue(jobs::KIND_REFRESH, "Kennzahlen").await
+            && let Err(e) = self.enqueue(jobs::KIND_REFRESH, "figures").await
         {
             tracing::error!(error = ?e, "queueing refresh");
         }
@@ -253,7 +253,7 @@ impl Queue {
                 let o = self.backup(job).await?;
                 if self.inner.quota.is_some() && self.settings().await.storage_limit {
                     let _ =
-                        jobs::enqueue(&self.inner.db, jobs::KIND_ROLLOVER, None, "Speichergrenze")
+                        jobs::enqueue(&self.inner.db, jobs::KIND_ROLLOVER, None, "storage limit")
                             .await;
                 }
                 Ok(o)

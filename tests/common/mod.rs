@@ -62,7 +62,7 @@ pub async fn state_with(
         timezone: chrono_tz::Europe::Berlin,
         log_json: false,
         storage_quota_bytes: quota,
-        target_name: "Test".into(),
+        target_name: Some("Test".into()),
         default_source: None,
         sources_root: dir.to_path_buf(),
         restore_dir: dir.join("restore"),

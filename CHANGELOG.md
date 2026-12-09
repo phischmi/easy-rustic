@@ -9,6 +9,7 @@
 - Job results and errors are stored language-neutral and shown in the reader's language; entries from
   older versions stay as they were.
 - Another language is one file in `src/i18n/` (see README).
+- `hash-password`, the log and the header of the exported configuration are in English.
 
 ## 0.3.2
 

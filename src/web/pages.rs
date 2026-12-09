@@ -67,7 +67,11 @@ impl Layout {
             app: APP,
             theme,
             nav,
-            target_name: s.cfg.target_name.clone(),
+            target_name: s
+                .cfg
+                .target_name
+                .clone()
+                .unwrap_or_else(|| crate::i18n::t().local_folder.into()),
             storage_pct,
             storage_text,
         })
@@ -159,7 +163,11 @@ async fn status_view(s: &AppState, live: &Live) -> AppResult<StatusView> {
 
     match s.queue.repo_state() {
         RepoState::Missing => {
-            let mut v = StatusView::new("info", t.st_setup, (t.st_setup_text)(&s.cfg.target_name));
+            let mut v = StatusView::new(
+                "info",
+                t.st_setup,
+                (t.st_setup_text)(s.cfg.target_name.as_deref().unwrap_or(t.local_folder)),
+            );
             v.action = Some((t.st_setup, "/repo/init"));
             return Ok(v);
         }
@@ -451,7 +459,7 @@ fn back_home(headers: &HeaderMap) -> Response {
 async fn backup_now(State(s): State<AppState>, headers: HeaderMap) -> AppResult<Response> {
     if matches!(s.queue.repo_state(), RepoState::Error(_)) {
         // "Try again" on a repository error: check it once more first.
-        s.queue.enqueue(jobs::KIND_REFRESH, "Kennzahlen").await?;
+        s.queue.enqueue(jobs::KIND_REFRESH, "figures").await?;
     }
     let n = s.queue.backup_all().await?;
     tracing::info!(queued = n, "backup requested");
@@ -460,7 +468,7 @@ async fn backup_now(State(s): State<AppState>, headers: HeaderMap) -> AppResult<
 
 async fn repo_init(State(s): State<AppState>, headers: HeaderMap) -> AppResult<Response> {
     if matches!(s.queue.repo_state(), RepoState::Missing) {
-        s.queue.enqueue(jobs::KIND_INIT, "Speicherziel").await?;
+        s.queue.enqueue(jobs::KIND_INIT, "storage target").await?;
     }
     Ok(back_home(&headers))
 }

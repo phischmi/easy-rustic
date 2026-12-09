@@ -83,6 +83,7 @@ pub struct Tr {
     pub logout: &'static str,
     pub source_code: &'static str,
     pub storage_target: &'static str,
+    pub local_folder: &'static str,
     pub storage_used: &'static str,
     pub login_title: &'static str,
     pub login_intro: &'static str,

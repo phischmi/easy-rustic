@@ -39,7 +39,8 @@ pub struct Config {
     pub log_json: bool,
     pub storage_quota_bytes: Option<u64>,
     /// Shown in the sidebar; defaults to the repository host.
-    pub target_name: String,
+    /// `None` for a local folder.
+    pub target_name: Option<String>,
     /// Folder backed up when no source exists yet (M1: the only source).
     pub default_source: Option<PathBuf>,
     /// The folder browser for sources stays inside this directory.
@@ -112,18 +113,19 @@ fn secret(name: &str) -> Result<Option<Secret>> {
     Ok(var_or_file(name)?.map(Secret))
 }
 
-/// Host part of the repository URL without credentials, for display.
-pub fn repository_host(repo: &str) -> String {
+/// Host part of the repository URL without credentials, for display;
+/// `None` for a local folder.
+pub fn repository_host(repo: &str) -> Option<String> {
     let rest = repo
         .split_once("://")
         .map(|(_, r)| r)
         .or_else(|| repo.strip_prefix("s3:"))
         .unwrap_or(repo);
     if repo.starts_with('/') || !repo.contains(':') {
-        return "Lokaler Ordner".into();
+        return None;
     }
     let host = rest.split('/').next().unwrap_or(rest);
-    host.rsplit('@').next().unwrap_or(host).to_string()
+    Some(host.rsplit('@').next().unwrap_or(host).to_string())
 }
 
 impl Config {
@@ -170,7 +172,7 @@ impl Config {
             },
             log_json: v("LOG_FORMAT").as_deref() != Some("pretty"),
             storage_quota_bytes: quota_gb.filter(|g| *g > 0.0).map(|g| (g * 1e9) as u64),
-            target_name: v("TARGET_NAME").unwrap_or_else(|| repository_host(&repository)),
+            target_name: v("TARGET_NAME").or_else(|| repository_host(&repository)),
             default_source: v("DEFAULT_SOURCE").map(PathBuf::from),
             sources_root: PathBuf::from(v("SOURCES_ROOT").unwrap_or_else(|| "/sources".into())),
             restore_dir: PathBuf::from(v("RESTORE_DIR").unwrap_or_else(|| "/restore".into())),
@@ -210,13 +212,16 @@ mod tests {
     fn repository_host_hides_credentials() {
         assert_eq!(
             repository_host("s3:https://s3.swiss-backup04.infomaniak.com/bucket/x"),
-            "s3.swiss-backup04.infomaniak.com"
+            Some("s3.swiss-backup04.infomaniak.com".into())
         );
         assert_eq!(
             repository_host("rest:https://u:pw@nas:8000/repo"),
-            "nas:8000"
+            Some("nas:8000".into())
         );
-        assert_eq!(repository_host("/data/test-repo"), "Lokaler Ordner");
-        assert_eq!(repository_host("s3:minio:9000/bucket"), "minio:9000");
+        assert_eq!(repository_host("/data/test-repo"), None);
+        assert_eq!(
+            repository_host("s3:minio:9000/bucket").as_deref(),
+            Some("minio:9000")
+        );
     }
 }

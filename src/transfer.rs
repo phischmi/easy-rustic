@@ -83,8 +83,8 @@ pub async fn export(db: &Db, settings: &SettingsStore, stamp: &str) -> Result<St
             .collect(),
     };
     Ok(format!(
-        "# easy-rustic {} – Konfiguration vom {stamp}\n\
-         # Ohne Passwörter und ohne MQTT-Zugang.\n\n{}",
+        "# easy-rustic {} – configuration of {stamp}\n\
+         # Without passwords and without the MQTT login.\n\n{}",
         env!("CARGO_PKG_VERSION"),
         toml::to_string_pretty(&c)?
     ))

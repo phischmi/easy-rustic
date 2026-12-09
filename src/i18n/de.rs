@@ -18,6 +18,7 @@ pub static TR: Tr = Tr {
     logout: "Abmelden",
     source_code: "Quellcode",
     storage_target: "Speicherziel",
+    local_folder: "Lokaler Ordner",
     storage_used: "Speicher belegt",
     login_title: "Anmelden",
     login_intro: "Melde dich an, um deine Backups zu sehen.",

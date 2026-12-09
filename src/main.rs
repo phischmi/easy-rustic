@@ -56,13 +56,13 @@ async fn main() -> Result<()> {
 
 /// Reads a password from stdin and prints its argon2 hash.
 fn hash_password() -> Result<()> {
-    eprint!("Passwort für die Weboberfläche (mindestens 10 Zeichen): ");
+    eprint!("Password for the web UI (at least 10 characters): ");
     std::io::stderr().flush()?;
     let mut pw = String::new();
     std::io::stdin().read_line(&mut pw)?;
     let pw = pw.trim_end_matches(['\r', '\n']);
     if pw.chars().count() < 10 {
-        anyhow::bail!("Das Passwort ist zu kurz: Es braucht mindestens 10 Zeichen.");
+        anyhow::bail!("The password is too short: it needs at least 10 characters.");
     }
     println!("{}", easy_rustic::auth::hash_password(pw)?);
     Ok(())
@@ -96,7 +96,11 @@ async fn healthcheck() -> Result<()> {
 async fn serve() -> Result<()> {
     let cfg = Arc::new(Config::from_env()?);
     init_logging(cfg.log_json);
-    info!(version = env!("CARGO_PKG_VERSION"), repository = %cfg.target_name, "starting {APP}");
+    info!(
+        version = env!("CARGO_PKG_VERSION"),
+        repository = cfg.target_name.as_deref().unwrap_or("local folder"),
+        "starting {APP}"
+    );
 
     if !cfg.database_url.contains(":memory:") {
         std::fs::create_dir_all(&cfg.data_dir).ok();

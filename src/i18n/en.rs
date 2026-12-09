@@ -18,6 +18,7 @@ pub static TR: Tr = Tr {
     logout: "Sign out",
     source_code: "Source code",
     storage_target: "Storage target",
+    local_folder: "Local folder",
     storage_used: "Storage used",
     login_title: "Sign in",
     login_intro: "Sign in to see your backups.",

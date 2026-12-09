@@ -290,7 +290,7 @@ async fn save_excludes(
 
 async fn export(State(st): State<AppState>) -> AppResult<Response> {
     let now = db::now();
-    let text = transfer::export(&st.db, &st.settings, &fmt::when(now, now)).await?;
+    let text = transfer::export(&st.db, &st.settings, &fmt::stamp(now)).await?;
     let name = format!("easy-rustic-{}.toml", fmt::day_key(now));
     Ok((
         [
