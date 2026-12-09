@@ -30,7 +30,7 @@ use rustic_core::{
 
 use super::{
     BackupEngine, BackupSource, BackupSummary, EngineError, Entry, ErrorKind, Progress, ProgressTx,
-    RepoState, RepoStats, RestoreSummary, Retention, Snapshot,
+    RepoState, RepoStats, RestoreSummary, Retention, Snapshot, s3,
 };
 use crate::config::RusticConfig;
 
@@ -163,25 +163,12 @@ fn backend_options(cfg: &RusticConfig) -> Res<BackendOptions> {
     let mut set = |k: &str, v: &str| {
         options.insert(k.to_string(), v.to_string());
     };
-    let repository = if let Some(rest) = repo.strip_prefix("s3:") {
-        let url = if rest.contains("://") {
-            rest.to_string()
-        } else {
-            format!("https://{rest}")
-        };
-        let (scheme, after) = url.split_once("://").unwrap_or(("https", &url));
-        let (host, path) = after.split_once('/').unwrap_or((after, ""));
-        let (bucket, root) = path.split_once('/').unwrap_or((path, ""));
-        if host.is_empty() || bucket.is_empty() {
-            return Err(EngineError::new(
-                ErrorKind::BadConfig,
-                "RUSTIC_REPOSITORY: host or bucket missing",
-            ));
-        }
-        set("endpoint", &format!("{scheme}://{host}"));
-        set("bucket", bucket);
-        set("root", &format!("/{}", root.trim_matches('/')));
-        set("region", cfg.s3.region.as_deref().unwrap_or("us-east-1"));
+    let repository = if let Some(parts) = s3::parts(repo) {
+        let (endpoint, bucket, root) = parts?;
+        set("endpoint", &endpoint);
+        set("bucket", &bucket);
+        set("root", &format!("/{root}"));
+        set("region", s3::region(cfg));
         set("disable_config_load", "true");
         let s3 = &cfg.s3;
         for (k, v) in [
@@ -233,17 +220,25 @@ impl BackupEngine for RusticEngine {
     }
 
     async fn init(&self) -> Result<()> {
-        self.blocking("init", Some(QUICK_TIMEOUT), |cfg| {
-            repository(&cfg, NoProgressBars)?
-                .init(
-                    &credentials(&cfg),
-                    &KeyOptions::default(),
-                    &ConfigOptions::default(),
-                )
-                .map_err(rustic_err)?;
-            Ok(())
-        })
-        .await?;
+        let init = || {
+            self.blocking("init", Some(QUICK_TIMEOUT), |cfg| {
+                repository(&cfg, NoProgressBars)?
+                    .init(
+                        &credentials(&cfg),
+                        &KeyOptions::default(),
+                        &ConfigOptions::default(),
+                    )
+                    .map_err(rustic_err)?;
+                Ok(())
+            })
+        };
+        match init().await {
+            Err(e) if e.kind == ErrorKind::RepoMissing => {
+                s3::create_bucket(&self.cfg).await?;
+                init().await?;
+            }
+            r => r?,
+        }
         Ok(())
     }
 

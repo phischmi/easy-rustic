@@ -64,7 +64,7 @@ impl EngineError {
     }
 }
 
-fn classify(text: &str) -> ErrorKind {
+pub(super) fn classify(text: &str) -> ErrorKind {
     let s = text.to_ascii_lowercase();
     let has = |needles: &[&str]| needles.iter().any(|n| s.contains(n));
     if has(&[
@@ -83,8 +83,9 @@ fn classify(text: &str) -> ErrorKind {
         "403 forbidden",
     ]) {
         ErrorKind::AccessDenied
+    } else if has(&["nosuchbucket"]) {
+        ErrorKind::RepoMissing
     } else if has(&[
-        "nosuchbucket",
         "dns error",
         "connection refused",
         "connect error",
@@ -115,7 +116,7 @@ mod tests {
             classify("PermissionDenied (persistent) at list"),
             ErrorKind::AccessDenied
         );
-        assert_eq!(classify("NoSuchBucket"), ErrorKind::Unreachable);
+        assert_eq!(classify("NoSuchBucket"), ErrorKind::RepoMissing);
         assert_eq!(
             classify("QuotaExceeded: bucket full"),
             ErrorKind::StorageFull

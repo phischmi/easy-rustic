@@ -3,6 +3,7 @@
 
 mod error;
 mod rustic;
+mod s3;
 mod types;
 
 use std::{

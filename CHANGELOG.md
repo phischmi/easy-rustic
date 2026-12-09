@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.4
+
+- „Speicherziel einrichten“ also creates the S3 bucket if it does not exist yet; an existing bucket is
+  left alone. A missing bucket now reads as „not set up yet“ instead of „unreachable“.
+
 ## 0.3.3
 
 - The UI is available in German and English: switch in the sidebar, otherwise the browser's language,

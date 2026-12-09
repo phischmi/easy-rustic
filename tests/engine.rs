@@ -236,29 +236,24 @@ async fn s3_repository() {
     exercise(&format!("{repo}/engine")).await;
 }
 
-/// A missing bucket looks like an empty one; setting up the repository then
-/// fails with a message that points at the address.
-#[tokio::test]
-async fn s3_without_bucket() {
+/// A missing bucket looks like an empty repository; setting up creates it.
+#[tokio::test(flavor = "multi_thread")]
+async fn s3_creates_the_bucket() {
     let Ok(repo) = std::env::var("EASY_RUSTIC_TEST_S3_REPOSITORY") else {
         return;
     };
-    let (base, _) = repo.rsplit_once('/').unwrap();
+    let (base, run) = repo.rsplit_once('/').unwrap();
     let (endpoint, _) = base.rsplit_once('/').unwrap();
     let tmp = tempfile::tempdir().unwrap();
-    let cfg = common::rustic_config(&format!("{endpoint}/gibt-es-nicht/x"), "pw", tmp.path());
+    let cfg = common::rustic_config(
+        &format!("{endpoint}/easy-rustic-new-{run}/x"),
+        "pw",
+        tmp.path(),
+    );
     let engine = RusticEngine::new(cfg);
-    let started = std::time::Instant::now();
-    match engine.status().await {
-        RepoState::Missing => {
-            let err = engine.init().await.unwrap_err();
-            let err = err.downcast::<EngineError>().unwrap();
-            assert_eq!(err.kind, ErrorKind::Unreachable, "{err:?}");
-        }
-        RepoState::Error(e) => assert_eq!(e.kind, ErrorKind::Unreachable, "{e:?}"),
-        RepoState::Ready | RepoState::Unknown => panic!("bucket does not exist"),
-    }
-    assert!(started.elapsed() < Duration::from_secs(150));
+    assert!(matches!(engine.status().await, RepoState::Missing));
+    engine.init().await.unwrap();
+    assert!(matches!(engine.status().await, RepoState::Ready));
 }
 
 /// The queue end to end: init, backup, figures, history.

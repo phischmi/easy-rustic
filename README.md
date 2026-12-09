@@ -44,8 +44,9 @@ plurals and word order are up to each language.
    Without the repository password the backups can't be read. Store it in your password manager as well.
 
 2. **compose.yml.** Start from [compose.yml](compose.yml): repository URL, mounts, domain.
-3. `docker compose up -d`, open the page, sign in, click **Set up storage target** once (this creates
-   the repository).
+3. `docker compose up -d`, open the page, sign in, click **Set up storage target** once. This creates
+   the repository and, on S3, the bucket if it does not exist yet (the S3 key needs the right to
+   create buckets for that; otherwise create the bucket at your provider first).
 4. Under **What is backed up?** add your folders, under **Settings** enter your MQTT broker and
    the backup time, then click **Back up now** once.
 
