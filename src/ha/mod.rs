@@ -12,8 +12,12 @@ use crate::{
     app::AppState,
     db::{self, jobs},
     engine::RepoState,
+    rollover::{self, Rollover},
     settings::Rules,
 };
+
+/// "Speichergrenze hat gelöscht" stays on this long.
+pub const ROLLOVER_NOTICE_SECONDS: i64 = 24 * 3600;
 
 /// How long "Testmeldung senden" keeps the problem sensor on.
 pub const TEST_SECONDS: i64 = 60;
@@ -81,6 +85,11 @@ pub struct Facts {
     pub stored_bytes: Option<u64>,
     pub quota_bytes: Option<u64>,
     pub test: bool,
+    /// Last successful cleanup, or the first backup if it never ran.
+    pub cleanup_since: Option<i64>,
+    pub last_rollover: Option<Rollover>,
+    pub rollover_blocked: bool,
+    pub quota_too_small: bool,
 }
 
 impl Facts {
@@ -91,6 +100,7 @@ impl Facts {
         let last_ok = jobs::last_ok(&s.db, jobs::KIND_BACKUP).await?;
         let stats = db::stats::latest(&s.db).await?;
         let stale_since = jobs::stale_since(&s.db).await?;
+        let limit = rollover::load(&s.db).await?;
         let progress_pct = live.running.as_ref().and_then(|r| {
             r.progress
                 .as_ref()
@@ -107,6 +117,10 @@ impl Facts {
             stored_bytes: stats.map(|st| st.stored_bytes as u64),
             quota_bytes: s.cfg.storage_quota_bytes,
             test: s.ha.test_active(now),
+            cleanup_since: jobs::cleanup_since(&s.db).await?,
+            last_rollover: limit.last,
+            rollover_blocked: limit.blocked,
+            quota_too_small: limit.too_small,
         })
     }
 
@@ -135,8 +149,8 @@ pub struct Reason {
     pub text: String,
 }
 
-/// Problem rules that apply now. Rules for retention, storage limit and
-/// restore tests have no data yet (milestones 3 and 4).
+/// Problem rules that apply now. The restore-test rule has no data yet
+/// (milestone 4).
 pub fn problems(f: &Facts, r: &Rules) -> Vec<Reason> {
     let mut out = Vec::new();
     let mut add = |code, text: String| out.push(Reason { code, text });
@@ -168,6 +182,43 @@ pub fn problems(f: &Facts, r: &Rules) -> Vec<Reason> {
         add(
             "storage",
             format!("Speicher zu {} % belegt", p.round() as u64),
+        );
+    }
+    if r.prune_overdue
+        && let Some(t) = f.cleanup_since
+        && f.now - t > i64::from(r.prune_days) * 86_400
+    {
+        add(
+            "prune_overdue",
+            format!("Seit {} Tagen nicht aufgeräumt", (f.now - t) / 86_400),
+        );
+    }
+    if r.rollover_triggered
+        && let Some(last) = &f.last_rollover
+        && f.now - last.at < ROLLOVER_NOTICE_SECONDS
+    {
+        add(
+            "rollover_triggered",
+            format!(
+                "Die Speichergrenze hat {} gelöscht",
+                if last.removed == 1 {
+                    "1 alten Stand".to_string()
+                } else {
+                    format!("{} alte Stände", last.removed)
+                }
+            ),
+        );
+    }
+    if r.rollover_blocked && f.rollover_blocked {
+        add(
+            "rollover_blocked",
+            "Auffällig großes Backup: Die Speichergrenze löscht nichts".into(),
+        );
+    }
+    if r.quota_too_small && f.quota_too_small {
+        add(
+            "quota_too_small",
+            "Das Kontingent reicht trotz Speichergrenze nicht".into(),
         );
     }
     out
@@ -236,5 +287,41 @@ mod tests {
         assert!(codes(&f, &Rules::default()).is_empty());
         f.stale_since = Some(10 * H);
         assert_eq!(codes(&f, &Rules::default()), ["no_backup"]);
+    }
+
+    #[test]
+    fn cleanup_and_storage_limit() {
+        let day = 24 * H;
+        let mut f = facts();
+        f.now = 100 * day;
+        f.last_ok_at = Some(f.now);
+        f.stale_since = Some(f.now);
+        f.cleanup_since = Some(f.now - 15 * day);
+        f.last_rollover = Some(Rollover {
+            at: f.now - H,
+            removed: 3,
+            freed_bytes: 10,
+        });
+        f.rollover_blocked = true;
+        f.quota_too_small = true;
+        let all = Rules {
+            prune_overdue: true,
+            rollover_triggered: true,
+            ..Rules::default()
+        };
+        assert_eq!(
+            codes(&f, &all),
+            [
+                "prune_overdue",
+                "rollover_triggered",
+                "rollover_blocked",
+                "quota_too_small"
+            ]
+        );
+        f.cleanup_since = Some(f.now - 13 * day);
+        f.last_rollover.as_mut().unwrap().at = f.now - 2 * day;
+        f.rollover_blocked = false;
+        f.quota_too_small = false;
+        assert!(codes(&f, &all).is_empty());
     }
 }

@@ -28,9 +28,6 @@ pub fn routes() -> Router<AppState> {
         .route("/aufbewahrung/aufraeumen", post(clean_now))
 }
 
-/// Cleanup older than this is a problem.
-pub const CLEANUP_OVERDUE_DAYS: i64 = 14;
-
 const LIMITS: [u32; 4] = [365, 104, 120, 50];
 
 // ---------------------------------------------------------------------------
@@ -309,7 +306,6 @@ async fn page(
 
     // Cleanup
     let last = jobs::recent(&s.db, jobs::KIND_CLEANUP, 1).await?.pop();
-    let last_ok = jobs::last_ok(&s.db, jobs::KIND_CLEANUP).await?;
     let next = scheduler::next_run(&set.cleanup_schedule, s.cfg.timezone, chrono::Utc::now())
         .map(|t| fmt::when(t.timestamp(), now));
     let (cleanup_text, cleanup_tone, cleanup_status) = match &last {
@@ -341,12 +337,12 @@ async fn page(
         ),
         Some(_) => ("Läuft gerade oder wartet.".into(), "info", "Läuft".into()),
     };
-    let overdue = cleanup_overdue(last_ok.and_then(|j| j.finished_at), &s, now).await?;
+    let days = i64::from(set.ha.rules.prune_days);
+    let overdue = jobs::cleanup_since(&s.db)
+        .await?
+        .is_some_and(|t| now - t > days * 86_400);
     let (cleanup_tone, cleanup_status) = if overdue && cleanup_tone != "error" {
-        (
-            "warn",
-            format!("Seit über {CLEANUP_OVERDUE_DAYS} Tagen nicht aufgeräumt"),
-        )
+        ("warn", format!("Seit über {days} Tagen nicht aufgeräumt"))
     } else {
         (cleanup_tone, cleanup_status)
     };
@@ -396,21 +392,6 @@ async fn page(
         limit_text,
     };
     Ok(Html(page.render()?).into_response())
-}
-
-/// No successful cleanup for two weeks (counted from the first backup).
-pub async fn cleanup_overdue(last_ok: Option<i64>, s: &AppState, now: i64) -> AppResult<bool> {
-    let since = match last_ok {
-        Some(t) => t,
-        None => match jobs::recent(&s.db, jobs::KIND_BACKUP, i64::MAX)
-            .await?
-            .last()
-        {
-            Some(first) => first.queued_at,
-            None => return Ok(false),
-        },
-    };
-    Ok(now - since > CLEANUP_OVERDUE_DAYS * 86_400)
 }
 
 async fn save(

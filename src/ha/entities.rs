@@ -175,7 +175,9 @@ pub fn states(f: &Facts, reasons: &[Reason]) -> Vec<(String, String)> {
         (
             topic("storage/attributes"),
             json!({"stored_bytes": f.stored_bytes, "quota_bytes": f.quota_bytes,
-                   "last_rollover": null})
+            "last_rollover": f.last_rollover.as_ref().map(|r| json!({
+                "at": iso(r.at), "removed": r.removed, "freed_bytes": r.freed_bytes,
+            }))})
             .to_string(),
         ),
         (topic("progress"), progress_payload(f)),
@@ -184,8 +186,8 @@ pub fn states(f: &Facts, reasons: &[Reason]) -> Vec<(String, String)> {
             topic("restore_test/attributes"),
             json!({"tested_at": null}).to_string(),
         ),
-        (topic("suspicious_backup"), on_off(false)),
-        (topic("quota_too_small"), on_off(false)),
+        (topic("suspicious_backup"), on_off(f.rollover_blocked)),
+        (topic("quota_too_small"), on_off(f.quota_too_small)),
     ]
 }
 

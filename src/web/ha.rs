@@ -122,7 +122,7 @@ pub fn rule_rows(s: &Settings) -> Vec<RuleRow> {
             "Aufräumen nicht gelaufen seit",
             r.prune_days,
             "Tagen",
-            Some("ab Meilenstein 3"),
+            None,
         ),
         row(
             "rollover_triggered",
@@ -130,7 +130,7 @@ pub fn rule_rows(s: &Settings) -> Vec<RuleRow> {
             "Speichergrenze hat alte Stände gelöscht",
             0,
             "",
-            Some("ab Meilenstein 3"),
+            None,
         ),
         row(
             "rollover_blocked",
@@ -138,7 +138,7 @@ pub fn rule_rows(s: &Settings) -> Vec<RuleRow> {
             "Speichergrenze wegen auffällig großem Backup ausgesetzt",
             0,
             "",
-            Some("ab Meilenstein 3"),
+            None,
         ),
         row(
             "quota_too_small",
@@ -146,7 +146,7 @@ pub fn rule_rows(s: &Settings) -> Vec<RuleRow> {
             "Kontingent reicht trotz Speichergrenze nicht",
             0,
             "",
-            Some("ab Meilenstein 3"),
+            None,
         ),
     ]
 }
@@ -172,6 +172,8 @@ async fn page(State(st): State<AppState>, theme: Theme) -> AppResult<Response> {
                 "fortschritt" => f.progress_pct.map_or("–".into(), |p| format!("{p} %")),
                 "restore_test" => "noch nie".into(),
                 "backup_starten" => "Taste".into(),
+                "ransomware_verdacht" => if f.rollover_blocked { "an" } else { "aus" }.into(),
+                "kontingent_zu_klein" => if f.quota_too_small { "an" } else { "aus" }.into(),
                 _ => "aus".into(),
             };
             EntityRow {

@@ -159,6 +159,20 @@ pub async fn last_ok(db: &Db, kind: &str) -> Result<Option<Job>> {
     .await?)
 }
 
+/// Since when the cleanup is due: its last success, or the first backup if
+/// it never ran. `None` before the first backup.
+pub async fn cleanup_since(db: &Db) -> Result<Option<i64>> {
+    Ok(sqlx::query_scalar(
+        "SELECT coalesce(
+            (SELECT max(finished_at) FROM jobs WHERE kind = ? AND status = 'ok'),
+            (SELECT min(queued_at) FROM jobs WHERE kind = ?))",
+    )
+    .bind(KIND_CLEANUP)
+    .bind(KIND_BACKUP)
+    .fetch_one(db)
+    .await?)
+}
+
 pub async fn queued_count(db: &Db) -> Result<i64> {
     Ok(
         sqlx::query_scalar("SELECT count(*) FROM jobs WHERE status = 'queued'")
