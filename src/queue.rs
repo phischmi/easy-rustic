@@ -133,6 +133,10 @@ impl Queue {
         Ok(n)
     }
 
+    pub async fn cleanup(&self) -> Result<bool> {
+        self.enqueue(jobs::KIND_CLEANUP, "Aufräumen").await
+    }
+
     pub async fn enqueue(&self, kind: &str, label: &str) -> Result<bool> {
         let added = jobs::enqueue(&self.inner.db, kind, None, label).await?;
         self.inner.wake.notify_one();
@@ -251,7 +255,7 @@ impl Queue {
                 Ok(o)
             }
             jobs::KIND_RESTORE => self.restore_job(job).await,
-            jobs::KIND_CLEANUP => self.cleanup().await,
+            jobs::KIND_CLEANUP => self.cleanup_job().await,
             jobs::KIND_ROLLOVER => self.rollover(job.id).await,
             jobs::KIND_INIT => {
                 self.inner.engine.init().await?;
@@ -364,7 +368,7 @@ impl Queue {
     }
 
     /// Retention: forget, prune, check.
-    async fn cleanup(&self) -> Result<Outcome, Failure> {
+    async fn cleanup_job(&self) -> Result<Outcome, Failure> {
         let keep = self.settings().await.retention;
         let engine = &self.inner.engine;
         let gone = engine.forget_plan(keep).await?;

@@ -8,6 +8,7 @@ mod ha;
 mod history;
 mod pages;
 mod restore;
+mod retention;
 mod settings;
 mod sources;
 pub mod theme;
@@ -37,6 +38,7 @@ pub fn router(state: AppState) -> Router {
         .merge(ha::routes())
         .merge(history::routes())
         .merge(restore::routes())
+        .merge(retention::routes())
         .layer(middleware::from_fn_with_state(
             state.clone(),
             auth::require_login,

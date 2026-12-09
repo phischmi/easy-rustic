@@ -121,13 +121,16 @@ async fn serve() -> Result<()> {
     };
     let shutdown = CancellationToken::new();
     let worker = tokio::spawn(queue.clone().run(shutdown.clone()));
-    tokio::spawn(scheduler::run(
-        queue,
-        settings,
-        db,
-        cfg.timezone,
-        shutdown.clone(),
-    ));
+    for plan in [scheduler::Plan::Backup, scheduler::Plan::Cleanup] {
+        tokio::spawn(scheduler::run(
+            plan,
+            queue.clone(),
+            settings.clone(),
+            db.clone(),
+            cfg.timezone,
+            shutdown.clone(),
+        ));
+    }
     let mqtt = tokio::spawn(ha::mqtt::run(state.clone(), shutdown.clone()));
 
     let app = web::router(state);

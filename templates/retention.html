@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}Aufbewahrung{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <h1>Wie lange wird aufbewahrt?</h1>
+    <p class="muted">Ältere Stände werden automatisch ausgedünnt, damit der Speicher nicht vollläuft.</p>
+  </div>
+</header>
+
+{% if saved %}<p class="notice" role="status">Gespeichert. Die neuen Regeln gelten ab dem nächsten Aufräumen.</p>{% endif %}
+
+<form method="post" action="/aufbewahrung" class="stack">
+  <input type="hidden" name="d" value="{{ keep.daily }}">
+  <input type="hidden" name="w" value="{{ keep.weekly }}">
+  <input type="hidden" name="m" value="{{ keep.monthly }}">
+  <input type="hidden" name="y" value="{{ keep.yearly }}">
+
+  <section class="preset-grid" aria-label="Vorlagen">
+    {% for p in presets %}
+    <button type="submit" formmethod="get" formaction="/aufbewahrung" name="vorlage" value="{{ p.index }}" class="preset{% if p.current %} current{% endif %}" aria-pressed="{{ p.current }}">
+      <strong>{{ p.name }}</strong>
+      <span>{{ p.desc }}</span>
+      <em>{{ p.est }}</em>
+    </button>
+    {% endfor %}
+  </section>
+
+  <div class="row">
+    <section class="card rules-card">
+      <h2>In Worten</h2>
+      {% for r in rules %}
+      <div class="rule">
+        <span>{{ r.label }}</span>
+        <div class="stepper">
+          <button type="submit" formmethod="get" formaction="/aufbewahrung" name="{{ r.name }}" value="{{ r.less }}" aria-label="Weniger"{% if r.at_min %} disabled{% endif %}>–</button>
+          <strong>{{ r.value }}</strong>
+          <button type="submit" formmethod="get" formaction="/aufbewahrung" name="{{ r.name }}" value="{{ r.more }}" aria-label="Mehr"{% if r.at_max %} disabled{% endif %}>+</button>
+        </div>
+      </div>
+      {% endfor %}
+      <div class="expert">
+        <span class="muted small">Für Profis – entspricht in restic</span>
+        <code>{{ command }}</code>
+      </div>
+    </section>
+
+    <aside class="side-stack">
+      <section class="card stack-s">
+        <h2>Vorschau</h2>
+        <div class="stack-xs">
+          <span class="big-number">{{ points }}</span>
+          <span class="muted small">Wiederherstellungspunkte bei täglichem Backup, zurück bis {{ oldest }}</span>
+        </div>
+        {% if remove_now > 0 %}<p class="small">Beim nächsten Aufräumen {% if remove_now == 1 %}fällt 1 vorhandener Stand{% else %}fallen {{ remove_now }} vorhandene Stände{% endif %} weg.</p>{% endif %}
+        {% if let Some((used, of, pct)) = stored %}
+        <div class="stack-xs">
+          <div class="split small muted"><span>Speicher heute</span><span>{{ used }} {{ of }}</span></div>
+          {% if has_quota %}<progress class="bar bar-store" max="100" value="{{ pct }}">{{ pct }} %</progress>{% endif %}
+        </div>
+        {% endif %}
+      </section>
+
+      <section class="card stack-s">
+        <h2>Automatisch aufräumen</h2>
+        <p class="muted small">{{ cleanup_when }}. {{ cleanup_text }}</p>
+        <div class="split">
+          <span class="small strong tone-{{ cleanup_tone }}">● {{ cleanup_status }}</span>
+          <button type="submit" class="link-button small" formaction="/aufbewahrung/aufraeumen">Jetzt aufräumen</button>
+        </div>
+      </section>
+
+      <section class="card stack-s">
+        <div class="split">
+          <h2>Speichergrenze</h2>
+          <input class="toggle" type="checkbox" name="grenze" aria-label="Speichergrenze"{% if limit_on %} checked{% endif %}{% if !has_quota %} disabled{% endif %}>
+        </div>
+        <p class="muted small">Wird der Speicher zu voll, löscht easy-rustic die ältesten Stände, bis wieder Platz ist. Die jüngsten Stände bleiben immer erhalten.</p>
+        <div class="split small kv"><span class="muted">Eingreifen ab</span><strong>85 % belegt</strong></div>
+        <div class="split small"><span class="muted">Immer behalten</span><strong>letzte 14 Tage</strong></div>
+        <span class="muted small">{{ limit_text }} · Home Assistant wird informiert, sobald es greift</span>
+      </section>
+
+      <button class="primary" type="submit">{% if changed %}Änderungen speichern{% else %}Speichern{% endif %}</button>
+    </aside>
+  </div>
+</form>
+{% endblock %}

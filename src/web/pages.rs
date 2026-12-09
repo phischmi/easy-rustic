@@ -32,7 +32,6 @@ pub fn routes() -> Router<AppState> {
         .route("/events", get(events))
         .route("/backup", post(backup_now))
         .route("/repo/init", post(repo_init))
-        .route("/aufbewahrung", get(|s, t| soon(s, t, "retention")))
         .route("/fragmente/speicher", get(storage_box))
 }
 
@@ -475,37 +474,6 @@ async fn repo_init(State(s): State<AppState>, headers: HeaderMap) -> AppResult<R
         s.queue.enqueue(jobs::KIND_INIT, "Speicherziel").await?;
     }
     Ok(back_home(&headers))
-}
-
-#[derive(Template)]
-#[template(path = "soon.html")]
-struct SoonPage {
-    layout: Layout,
-    title: &'static str,
-    text: &'static str,
-    milestone: u8,
-}
-
-async fn soon(State(s): State<AppState>, theme: Theme, nav: &'static str) -> AppResult<Response> {
-    let (title, text, milestone) = match nav {
-        "restore" => (
-            "Datei zurückholen",
-            "Hier wählst du bald einen Zeitpunkt, suchst die Datei und holst sie mit einem Klick zurück.",
-            3,
-        ),
-        _ => (
-            "Aufbewahrung",
-            "Hier legst du bald fest, wie lange alte Stände aufgehoben werden.",
-            3,
-        ),
-    };
-    let page = SoonPage {
-        layout: Layout::new(&s, theme, nav).await?,
-        title,
-        text,
-        milestone,
-    };
-    Ok(Html(page.render()?).into_response())
 }
 
 #[cfg(test)]

@@ -1,5 +1,6 @@
-//! Starts the automatic backup of all sources on the cron schedule from the
-//! settings. A run missed while the container was down is made up at start.
+//! Starts the automatic backup of all sources and the cleanup (retention,
+//! prune, check) on the cron schedules from the settings. A run missed while
+//! the container was down is made up at start.
 
 use std::str::FromStr;
 
@@ -8,9 +9,45 @@ use chrono_tz::Tz;
 use croner::Cron;
 use tokio_util::sync::CancellationToken;
 
-use crate::{db, queue::Queue, settings::SettingsStore};
+use crate::{
+    db,
+    queue::Queue,
+    settings::{Settings, SettingsStore},
+};
 
-const LAST_RUN_KEY: &str = "scheduler_last_run";
+#[derive(Debug, Clone, Copy)]
+pub enum Plan {
+    Backup,
+    Cleanup,
+}
+
+impl Plan {
+    fn expr(self, s: &Settings) -> String {
+        match self {
+            Plan::Backup => s.schedule.clone(),
+            Plan::Cleanup => s.cleanup_schedule.clone(),
+        }
+    }
+
+    fn key(self) -> &'static str {
+        match self {
+            Plan::Backup => "scheduler_last_run",
+            Plan::Cleanup => "scheduler_last_cleanup",
+        }
+    }
+
+    async fn start(self, queue: &Queue, db: &db::Db) {
+        let _ = db::settings::store(db, self.key(), &db::now()).await;
+        let r = match self {
+            Plan::Backup => queue.backup_all().await.map(|n| n > 0),
+            Plan::Cleanup => queue.cleanup().await,
+        };
+        match r {
+            Ok(_) => tracing::info!(plan = ?self, "scheduled job queued"),
+            Err(e) => tracing::error!(plan = ?self, error = ?e, "queueing scheduled job"),
+        }
+    }
+}
 /// Older missed runs are not made up.
 const CATCH_UP_WINDOW: i64 = 24 * 3600;
 
@@ -40,6 +77,7 @@ pub fn describe(expr: &str) -> String {
 }
 
 pub async fn run(
+    plan: Plan,
     queue: Queue,
     settings: SettingsStore,
     db: db::Db,
@@ -49,7 +87,7 @@ pub async fn run(
     let mut rx = settings.subscribe();
     let mut first = true;
     loop {
-        let expr = rx.borrow_and_update().schedule.clone();
+        let expr = plan.expr(&rx.borrow_and_update());
         let Some(cron) = parse(&expr) else {
             tracing::warn!(schedule = %expr, "invalid schedule, no automatic backups");
             tokio::select! {
@@ -61,7 +99,7 @@ pub async fn run(
         let now = Utc::now().with_timezone(&tz);
         if first {
             first = false;
-            catch_up(&cron, &queue, &db, now).await;
+            catch_up(plan, &cron, &queue, &db, now).await;
         }
         let Ok(next) = cron.find_next_occurrence(&now, false) else {
             tracing::warn!(schedule = %expr, "schedule never fires, no automatic backups");
@@ -72,36 +110,28 @@ pub async fn run(
             continue;
         };
         let wait = (next - now).to_std().unwrap_or_default();
-        tracing::info!(next = %next, "next scheduled backup");
+        tracing::info!(plan = ?plan, next = %next, "next scheduled run");
         tokio::select! {
-            _ = tokio::time::sleep(wait) => start(&queue, &db).await,
+            _ = tokio::time::sleep(wait) => plan.start(&queue, &db).await,
             r = rx.changed() => if r.is_err() { return },
             _ = shutdown.cancelled() => return,
         }
     }
 }
 
-async fn catch_up(cron: &Cron, queue: &Queue, db: &db::Db, now: DateTime<Tz>) {
-    let last: i64 = db::settings::load(db, LAST_RUN_KEY).await.unwrap_or(0);
+async fn catch_up(plan: Plan, cron: &Cron, queue: &Queue, db: &db::Db, now: DateTime<Tz>) {
+    let last: i64 = db::settings::load(db, plan.key()).await.unwrap_or(0);
     if last == 0 {
         // Fresh install: start counting from now.
-        let _ = db::settings::store(db, LAST_RUN_KEY, &now.timestamp()).await;
+        let _ = db::settings::store(db, plan.key(), &now.timestamp()).await;
         return;
     }
     if let Ok(prev) = cron.find_previous_occurrence(&now, false)
         && prev.timestamp() > last
         && now.timestamp() - prev.timestamp() < CATCH_UP_WINDOW
     {
-        tracing::info!(missed = %prev, "making up a missed scheduled backup");
-        start(queue, db).await;
-    }
-}
-
-async fn start(queue: &Queue, db: &db::Db) {
-    let _ = db::settings::store(db, LAST_RUN_KEY, &db::now()).await;
-    match queue.backup_all().await {
-        Ok(n) => tracing::info!(queued = n, "scheduled backup"),
-        Err(e) => tracing::error!(error = ?e, "queueing scheduled backup"),
+        tracing::info!(plan = ?plan, missed = %prev, "making up a missed scheduled run");
+        plan.start(queue, db).await;
     }
 }
 
