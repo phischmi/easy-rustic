@@ -13,7 +13,7 @@
   --border:#232731; --border-strong:#2E3440;
   --text:#E7E9EE; --text-muted:#A3AAB7;
   --accent:#5EE0A8; --on-accent:#0B1F16;
-  --logo-body:#0B1F16; --logo-light:#1D3A2E; --logo-band:#2E5444; --logo-shadow:rgba(11,31,22,.18);
+  --logo-body:#5EE0A8; --logo-light:#8FEBC4; --logo-band:#BDF4DC; --logo-shadow:rgba(94,224,168,.16);
   --ok-bg:#13251D; --ok-border:#1F4A37; --ok-text:#B9E9D3;
   --info:#7CC4FA; --info-bg:#14202E; --info-border:#23415F; --info-text:#B6D4F2; --info-track:#23344A;
   --warn:#F5B544; --warn-bg:#2A2213; --warn-border:#5A4520;
@@ -25,7 +25,7 @@
   --border:#E3E6EB; --border-strong:#D3D8DF;
   --text:#14171C; --text-muted:#5B6472;
   --accent:#0B7A50; --on-accent:#FFFFFF;
-  --logo-body:#DDEFE6; --logo-light:#FFFFFF; --logo-band:#B4D6C6; --logo-shadow:rgba(0,0,0,.28);
+  --logo-body:#0B7A50; --logo-light:#219466; --logo-band:#4DB389; --logo-shadow:rgba(11,122,80,.16);
   --ok-bg:#E8F7F0; --ok-border:#B9E6D1; --ok-text:#0E5A3C;
   --info:#1F6FB2; --info-bg:#EAF3FB; --info-border:#C3DBF0; --info-text:#1B4A73; --info-track:#C3DBF0;
   --warn:#9A6200; --warn-bg:#FFF5E0; --warn-border:#F0D9A6;
@@ -38,7 +38,7 @@
     --border:#E3E6EB; --border-strong:#D3D8DF;
     --text:#14171C; --text-muted:#5B6472;
     --accent:#0B7A50; --on-accent:#FFFFFF;
-    --logo-body:#DDEFE6; --logo-light:#FFFFFF; --logo-band:#B4D6C6; --logo-shadow:rgba(0,0,0,.28);
+    --logo-body:#0B7A50; --logo-light:#219466; --logo-band:#4DB389; --logo-shadow:rgba(11,122,80,.16);
     --ok-bg:#E8F7F0; --ok-border:#B9E6D1; --ok-text:#0E5A3C;
     --info:#1F6FB2; --info-bg:#EAF3FB; --info-border:#C3DBF0; --info-text:#1B4A73; --info-track:#C3DBF0;
     --warn:#9A6200; --warn-bg:#FFF5E0; --warn-border:#F0D9A6;
@@ -91,8 +91,9 @@ input[type="password"] {
 .brand-mark { width: 32px; height: 32px; flex-shrink: 0; display: block; }
 .brand-mark-l { width: 56px; height: 56px; }
 .brand-mark svg { width: 100%; height: 100%; display: block; }
-.l-bg { fill: var(--accent); }
-.l-check { stroke: var(--accent); }
+/* The check takes the colour of what the logo sits on. */
+.l-check { stroke: var(--nav); }
+.login .l-check { stroke: var(--surface); }
 .l-body { fill: var(--logo-body); }
 .l-stem { stroke: var(--logo-body); }
 .l-light { fill: var(--logo-light); }
