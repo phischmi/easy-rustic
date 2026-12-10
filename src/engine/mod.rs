@@ -84,4 +84,18 @@ pub trait BackupEngine: Send + Sync {
     async fn prune(&self) -> Result<u64>;
     /// Structure check without reading the data.
     async fn check(&self) -> Result<()>;
+    /// Check that also reads about `percent` % of the stored data.
+    async fn check_data(&self, _percent: f64) -> Result<()> {
+        anyhow::bail!("not supported")
+    }
+    /// Restores `paths` of a snapshot into `dest` and reads them back against
+    /// the repository; returns how many restored files differ.
+    async fn verify_restore(
+        &self,
+        _snapshot: &str,
+        _paths: &[String],
+        _dest: &Path,
+    ) -> Result<usize> {
+        anyhow::bail!("not supported")
+    }
 }

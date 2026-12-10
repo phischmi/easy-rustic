@@ -19,6 +19,7 @@ use crate::{
 pub enum Plan {
     Backup,
     Cleanup,
+    RestoreTest,
 }
 
 impl Plan {
@@ -26,6 +27,7 @@ impl Plan {
         match self {
             Plan::Backup => s.schedule.clone(),
             Plan::Cleanup => s.cleanup_schedule.clone(),
+            Plan::RestoreTest => s.restore_test_schedule.clone(),
         }
     }
 
@@ -33,6 +35,7 @@ impl Plan {
         match self {
             Plan::Backup => "scheduler_last_run",
             Plan::Cleanup => "scheduler_last_cleanup",
+            Plan::RestoreTest => "scheduler_last_restore_test",
         }
     }
 
@@ -41,6 +44,7 @@ impl Plan {
         let r = match self {
             Plan::Backup => queue.backup_all().await.map(|n| n > 0),
             Plan::Cleanup => queue.cleanup().await,
+            Plan::RestoreTest => queue.restore_test().await,
         };
         match r {
             Ok(_) => tracing::info!(plan = ?self, "scheduled job queued"),
@@ -87,6 +91,14 @@ pub async fn run(
     let mut first = true;
     loop {
         let expr = plan.expr(&rx.borrow_and_update());
+        if expr.trim().is_empty() {
+            // Turned off.
+            tokio::select! {
+                r = rx.changed() => if r.is_err() { return },
+                _ = shutdown.cancelled() => return,
+            }
+            continue;
+        }
         let Some(cron) = parse(&expr) else {
             tracing::warn!(schedule = %expr, "invalid schedule, no automatic backups");
             tokio::select! {

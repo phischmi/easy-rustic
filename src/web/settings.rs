@@ -31,6 +31,8 @@ pub fn routes() -> Router<AppState> {
         .route("/einstellungen/speicherziel", post(save_storage))
         .route("/einstellungen/mqtt", post(save_mqtt))
         .route("/einstellungen/zeitplan", post(save_schedule))
+        .route("/einstellungen/restore-test", post(save_restore_test))
+        .route("/einstellungen/restore-test/jetzt", post(restore_test_now))
         .route("/einstellungen/luecken", post(save_gaps))
         .route("/einstellungen/ausnahmen", post(save_excludes))
         .route("/einstellungen/bandbreite", post(save_bandwidth))
@@ -53,6 +55,9 @@ struct Page {
     daily_time: String,
     custom: bool,
     next_run: String,
+    /// Last result (text, tone) and the next automatic run.
+    test_last: Option<(String, &'static str)>,
+    test_next: String,
     gaps: String,
     excludes: String,
 }
@@ -130,8 +135,24 @@ async fn page(
         Some(at) => (t().set_next)(&fmt::when(at.timestamp(), now.timestamp())),
         None => t().set_schedule_invalid.into(),
     };
+    let test_last = crate::db::jobs::last_done(&st.db, crate::db::jobs::KIND_RESTORE_TEST)
+        .await?
+        .map(|j| {
+            let when = fmt::when(j.finished_at.unwrap_or(j.queued_at), now.timestamp());
+            if j.status == "ok" {
+                (format!("{} · {when}", t().m_test_passed), "ok")
+            } else {
+                (format!("{} · {when}", t().failed), "error")
+            }
+        });
+    let test_next = match scheduler::next_run(&s.restore_test_schedule, st.cfg.timezone, now) {
+        Some(at) => (t().m_next_test)(&fmt::when(at.timestamp(), now.timestamp())),
+        None => t().m_test_off.into(),
+    };
     let page = Page {
         layout: Layout::new(&st, theme, "settings").await?,
+        test_last,
+        test_next,
         saved: q.gespeichert,
         error: q.fehler.as_deref().and_then(error_text),
         password_set: st.settings.mqtt_password().is_some(),
@@ -165,7 +186,7 @@ fn error_text(code: &str) -> Option<String> {
         "port" => t.set_err_port,
         "bandbreite" => t.set_err_bandwidth,
         "host" => t.set_err_host,
-        "cron" => t.set_err_cron,
+        "cron" | "testplan" => t.set_err_cron,
         "endpoint" => t.tg_err_endpoint,
         "bucket" => t.tg_err_bucket,
         "pfad" => t.tg_err_path,
@@ -372,6 +393,31 @@ async fn save_schedule(
     }
     st.settings.update(|s| s.schedule = expr).await?;
     Ok(back("zeitplan"))
+}
+
+#[derive(Deserialize)]
+struct RestoreTestForm {
+    #[serde(default)]
+    cron: String,
+}
+
+async fn save_restore_test(
+    State(st): State<AppState>,
+    Form(f): Form<RestoreTestForm>,
+) -> AppResult<Response> {
+    let expr = f.cron.trim().to_string();
+    if !expr.is_empty() && scheduler::parse(&expr).is_none() {
+        return Ok(failed("testplan"));
+    }
+    st.settings
+        .update(|s| s.restore_test_schedule = expr)
+        .await?;
+    Ok(back("restore-test"))
+}
+
+async fn restore_test_now(State(st): State<AppState>) -> AppResult<Response> {
+    st.queue.restore_test().await?;
+    Ok(Redirect::to("/verlauf").into_response())
 }
 
 #[derive(Deserialize)]

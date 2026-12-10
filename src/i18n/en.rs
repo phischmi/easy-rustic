@@ -10,6 +10,11 @@ pub static TR: Tr = Tr {
     nav_restore: "Restore files",
     nav_retention: "Retention",
     nav_history: "History",
+    src_databases: "Databases",
+    db_no_docker: "No access to Docker: DOCKER_HOST is missing",
+    db_none: "No database marked (label rustic.pg.enable=true)",
+    db_form_hint: "This source backs up every Postgres database whose container has the label <code>rustic.pg.enable=true</code>. Before each run easy-rustic makes a fresh dump with <code>pg_dump</code>; if one fails, the backup fails. User, password and database come from the container's variables (see README).",
+    db_other_network: |d, n| format!("{d} (unreachable: easy-rustic is not in the network {n})"),
     nav_settings: "Settings",
     theme_label: "Appearance",
     theme_system: "System",
@@ -127,7 +132,9 @@ pub static TR: Tr = Tr {
     m_points: "Restore points",
     m_none_yet: "none yet",
     m_restore_test: "Last restore test",
-    m_tests_later: "automatic tests will follow",
+    m_test_passed: "Passed",
+    m_next_test: |d| format!("next on {d}"),
+    m_test_off: "automatic test turned off",
     fc_needs_week: "Forecast after 7 days of history",
     fc_exhausted: "Quota is used up",
     fc_not_growing: "Storage use is not growing",
@@ -458,6 +465,7 @@ pub static TR: Tr = Tr {
     ent_model: |v| format!("Backup with {v}"),
     pr_no_backup: |h| format!("No successful backup for {h} hours"),
     pr_storage: |p| format!("Storage {p} % used"),
+    pr_restore_test: "The last restore test failed",
     pr_prune_overdue: |d| format!("Not cleaned up for {d} days"),
     pr_rollover: |n| {
         if n == 1 {
@@ -535,11 +543,9 @@ pub static TR: Tr = Tr {
     imp_version: |v, ok| {
         format!("The file has version {v}; this easy-rustic version only understands version {ok}.")
     },
-    imp_cron: |cleanup, e| {
-        format!(
-            "The {} schedule “{e}” is not a valid cron expression.",
-            if cleanup { "cleanup" } else { "backup" }
-        )
+    imp_cron: |plan, e| {
+        let name = ["backup", "cleanup", "restore test"][plan];
+        format!("The {name} schedule “{e}” is not a valid cron expression.")
     },
     imp_twice: |n| format!("The source “{n}” appears twice."),
     imp_outside: |n, p, r| format!("The folder of “{n}” ({p}) is outside {r}."),
@@ -556,6 +562,11 @@ pub static TR: Tr = Tr {
     h_backup: "Backup",
     h_restore: "Restore",
     h_cleanup: "Cleanup",
+    h_restore_test: "Restore test",
+    rt_title: "Restore test",
+    rt_intro: "Checks that your backups can really be restored: reads 5 % of the stored data, restores 50 random files (up to 64 MB) into a test folder, compares them with the storage target and checks the database dumps with pg_restore. The test folder is deleted afterwards.",
+    rt_hint: "Default: on the 1st of every month at 05:00 (“0 5 1 * *”). Leave empty to turn the automatic test off.",
+    rt_now: "Test now",
     h_rollover: "Storage limit",
     h_refresh: "Update figures",
     h_ok: "succeeded",
@@ -740,6 +751,26 @@ fn msg(m: &Msg) -> String {
         Msg::RolloverTooMany { max } => format!(
             "Stopped: more than {max} old snapshots would have to be deleted. Nothing deleted"
         ),
+        Msg::NoDocker => "Databases need access to Docker. Set DOCKER_HOST to the socket proxy in compose.yml (see README).".into(),
+        Msg::DockerFailed { error } => format!(
+            "Docker cannot be reached through the socket proxy: {error}. Check that the proxy runs and DOCKER_HOST is right."
+        ),
+        Msg::NoDatabases => "No database is marked. Give the Postgres container the label rustic.pg.enable=true (see README).".into(),
+        Msg::DumpFailed { database, error } => format!(
+            "The dump of {database} failed: {error}. Is easy-rustic in the same Docker network as the database?"
+        ),
+        Msg::RestoreTestPassed { files, dumps } => {
+            let mut s = format!("{files} files restored and verified");
+            if *dumps > 0 {
+                s.push_str(&format!(", {dumps} database dumps readable"));
+            }
+            s
+        }
+        Msg::RestoreTestMismatch { files } => format!(
+            "{files} restored files differ from the storage target. Run the cleanup with check and look at the details."
+        ),
+        Msg::NothingToTest => "No backup to test yet.".into(),
+        Msg::DumpUnreadable { file, error } => format!("The dump {file} cannot be read: {error}"),
         Msg::RolloverDone {
             removed,
             freed,

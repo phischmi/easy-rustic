@@ -58,6 +58,29 @@ pub enum Msg {
         freed: u64,
         too_small: bool,
     },
+    /// The database source needs `DOCKER_HOST`.
+    NoDocker,
+    DockerFailed {
+        error: String,
+    },
+    NoDatabases,
+    DumpFailed {
+        database: String,
+        error: String,
+    },
+    RestoreTestPassed {
+        files: usize,
+        dumps: usize,
+    },
+    /// Restored files differ from the repository.
+    RestoreTestMismatch {
+        files: usize,
+    },
+    NothingToTest,
+    DumpUnreadable {
+        file: String,
+        error: String,
+    },
 }
 
 impl Msg {
@@ -75,6 +98,11 @@ pub struct Tr {
     pub nav_restore: &'static str,
     pub nav_retention: &'static str,
     pub nav_history: &'static str,
+    pub src_databases: &'static str,
+    pub db_no_docker: &'static str,
+    pub db_none: &'static str,
+    pub db_form_hint: &'static str,
+    pub db_other_network: fn(&str, &str) -> String,
     pub nav_settings: &'static str,
     pub theme_label: &'static str,
     pub theme_system: &'static str,
@@ -177,7 +205,10 @@ pub struct Tr {
     pub m_points: &'static str,
     pub m_none_yet: &'static str,
     pub m_restore_test: &'static str,
-    pub m_tests_later: &'static str,
+    pub m_test_passed: &'static str,
+    /// Next restore test, e.g. "nächster am 1. Jan.".
+    pub m_next_test: fn(&str) -> String,
+    pub m_test_off: &'static str,
     pub fc_needs_week: &'static str,
     pub fc_exhausted: &'static str,
     pub fc_not_growing: &'static str,
@@ -395,6 +426,7 @@ pub struct Tr {
     pub ent_model: fn(&str) -> String,
     pub pr_no_backup: fn(i64) -> String,
     pub pr_storage: fn(u64) -> String,
+    pub pr_restore_test: &'static str,
     pub pr_prune_overdue: fn(i64) -> String,
     pub pr_rollover: fn(usize) -> String,
     pub pr_rollover_too_many: fn(usize) -> String,
@@ -462,7 +494,8 @@ pub struct Tr {
     pub set_next: fn(&str) -> String,
     pub imp_invalid: fn(&str) -> String,
     pub imp_version: fn(u32, u32) -> String,
-    pub imp_cron: fn(bool, &str) -> String,
+    /// Plan 0 backup, 1 cleanup, 2 restore test.
+    pub imp_cron: fn(usize, &str) -> String,
     pub imp_twice: fn(&str) -> String,
     pub imp_outside: fn(&str, &str, &str) -> String,
     pub imp_subpath: fn(&str) -> String,
@@ -474,6 +507,11 @@ pub struct Tr {
     pub h_backup: &'static str,
     pub h_restore: &'static str,
     pub h_cleanup: &'static str,
+    pub h_restore_test: &'static str,
+    pub rt_title: &'static str,
+    pub rt_intro: &'static str,
+    pub rt_hint: &'static str,
+    pub rt_now: &'static str,
     pub h_rollover: &'static str,
     pub h_refresh: &'static str,
     pub h_ok: &'static str,

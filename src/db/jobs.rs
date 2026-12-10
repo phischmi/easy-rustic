@@ -12,6 +12,8 @@ pub const KIND_RESTORE: &str = "restore";
 pub const KIND_CLEANUP: &str = "cleanup";
 /// Storage limit after backups.
 pub const KIND_ROLLOVER: &str = "rollover";
+/// Read a sample of the data back and check the database dumps.
+pub const KIND_RESTORE_TEST: &str = "restore_test";
 
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct Job {
@@ -158,6 +160,11 @@ pub async fn recent(db: &Db, kind: &str, limit: i64) -> Result<Vec<Job>> {
     .bind(limit)
     .fetch_all(db)
     .await?)
+}
+
+/// The last finished job of a kind, ok or failed.
+pub async fn last_done(db: &Db, kind: &str) -> Result<Option<Job>> {
+    Ok(recent(db, kind, 1).await?.pop())
 }
 
 pub async fn last_ok(db: &Db, kind: &str) -> Result<Option<Job>> {

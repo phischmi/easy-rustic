@@ -107,10 +107,27 @@ async fn serve() -> Result<()> {
     if let Some(p) = &cfg.default_source {
         db::sources::ensure_default(&db, p).await?;
     }
+    let docker = cfg
+        .docker_host
+        .as_deref()
+        .and_then(easy_rustic::pg::Docker::new);
+    if cfg.docker_host.is_some() && docker.is_none() {
+        tracing::warn!(
+            "DOCKER_HOST must be tcp://host:port (a socket proxy); databases are not backed up"
+        );
+    }
+    if docker.is_some() {
+        db::sources::ensure_databases(&db, &cfg.dump_dir).await?;
+    }
 
     let settings = SettingsStore::load(db.clone(), cfg.mqtt_password.clone()).await?;
     let engine = Arc::new(RusticEngine::new(cfg.rustic(&settings.get().storage)));
-    let queue = Queue::new(db.clone(), engine.clone(), cfg.storage_quota_bytes);
+    let dumps = easy_rustic::pg::Dumps {
+        docker,
+        dir: cfg.dump_dir.clone(),
+        scratch: cfg.data_dir.join("restore-test"),
+    };
+    let queue = Queue::new(db.clone(), engine.clone(), cfg.storage_quota_bytes, dumps);
     let state = AppState {
         db: db.clone(),
         cfg: cfg.clone(),
@@ -140,7 +157,11 @@ async fn serve() -> Result<()> {
         }
     });
     let worker = tokio::spawn(queue.clone().run(shutdown.clone()));
-    for plan in [scheduler::Plan::Backup, scheduler::Plan::Cleanup] {
+    for plan in [
+        scheduler::Plan::Backup,
+        scheduler::Plan::Cleanup,
+        scheduler::Plan::RestoreTest,
+    ] {
         tokio::spawn(scheduler::run(
             plan,
             queue.clone(),

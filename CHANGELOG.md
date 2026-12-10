@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.0 (M4: databases and restore tests)
+
+- Postgres databases are backed up with `pg_dump`: with `DOCKER_HOST` pointing to a read-only socket
+  proxy, easy-rustic creates the source "Datenbanken", finds containers labelled
+  `rustic.pg.enable=true` and dumps them over the network before each run. User, password and database
+  come from the container's `POSTGRES_*` variables; labels can override them. A failed dump fails the
+  backup. The image contains the Postgres 18 client.
+- Restore test, monthly by default: reads about 5 % of the stored data, restores 50 random files and
+  verifies them against the repository, checks the newest dumps with `pg_restore --list`. The result is
+  shown in the overview, the history, the settings and Home Assistant; a failed test is a problem.
+- The page "What is backed up?" lists the databases found and says when easy-rustic is not in a
+  database's network.
+
 ## 0.3.7
 
 - A backup that fails on the network is tried once more after 10 minutes.

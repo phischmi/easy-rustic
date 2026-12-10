@@ -16,12 +16,19 @@ use crate::{
 
 pub const VERSION: u32 = 1;
 
+fn default_restore_test() -> String {
+    crate::settings::DEFAULT_RESTORE_TEST_SCHEDULE.into()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
     pub version: u32,
     pub schedule: String,
     pub cleanup_schedule: String,
+    /// Empty: no restore test. Missing in exports before 0.4.
+    #[serde(default = "default_restore_test")]
+    pub restore_test_schedule: String,
     pub storage_limit: bool,
     #[serde(default)]
     pub gap_paths: Vec<String>,
@@ -62,15 +69,18 @@ pub async fn export(db: &Db, settings: &SettingsStore, stamp: &str) -> Result<St
         version: VERSION,
         schedule: s.schedule,
         cleanup_schedule: s.cleanup_schedule,
+        restore_test_schedule: s.restore_test_schedule,
         storage_limit: s.storage_limit,
         gap_paths: s.gap_paths,
         global_excludes: s.global_excludes,
         bandwidth_mbit: s.bandwidth_mbit,
         retention: s.retention,
         ha: s.ha,
+        // The database source comes from DOCKER_HOST, not from the export.
         sources: db::sources::all(db)
             .await?
             .into_iter()
+            .filter(|s| !s.is_postgres())
             .map(|s| SourceEntry {
                 excludes: s.exclude_list(),
                 name: s.name,
@@ -104,9 +114,10 @@ pub fn check(text: &str, root: &Path) -> Result<Checked, String> {
     if c.version != VERSION {
         return Err((t.imp_version)(c.version, VERSION));
     }
-    for (cleanup, expr) in [(false, &c.schedule), (true, &c.cleanup_schedule)] {
-        if scheduler::parse(expr).is_none() {
-            return Err((t.imp_cron)(cleanup, expr));
+    let plans = [&c.schedule, &c.cleanup_schedule, &c.restore_test_schedule];
+    for (plan, expr) in plans.into_iter().enumerate() {
+        if (plan < 2 || !expr.trim().is_empty()) && scheduler::parse(expr).is_none() {
+            return Err((t.imp_cron)(plan, expr));
         }
     }
     if c.retention.daily == 0 {
@@ -144,7 +155,11 @@ pub fn check(text: &str, root: &Path) -> Result<Checked, String> {
 /// Replaces sources and settings. Sources with the same name keep their id
 /// and so their history.
 pub async fn apply(db: &Db, settings: &SettingsStore, c: Config) -> Result<()> {
-    let old = db::sources::all(db).await?;
+    let old: Vec<Source> = db::sources::all(db)
+        .await?
+        .into_iter()
+        .filter(|s| !s.is_postgres())
+        .collect();
     for s in &old {
         if !c.sources.iter().any(|n| n.name.trim() == s.name) {
             db::sources::delete(db, s.id).await?;
@@ -166,6 +181,7 @@ pub async fn apply(db: &Db, settings: &SettingsStore, c: Config) -> Result<()> {
                 enabled: n.enabled,
                 snapshot_mode: n.snapshot_mode,
                 subpath: n.subpath.trim_matches('/').to_string(),
+                kind: String::new(),
             },
         )
         .await?;
@@ -174,6 +190,7 @@ pub async fn apply(db: &Db, settings: &SettingsStore, c: Config) -> Result<()> {
         .update(|s| {
             s.schedule = c.schedule;
             s.cleanup_schedule = c.cleanup_schedule;
+            s.restore_test_schedule = c.restore_test_schedule;
             s.storage_limit = c.storage_limit;
             s.gap_paths = c.gap_paths;
             s.global_excludes = c.global_excludes;

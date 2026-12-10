@@ -39,7 +39,8 @@ pub struct Card {
     pub description: String,
     pub size: String,
     pub last: String,
-    pub excludes: String,
+    /// Third fact: label and value (exclude patterns, or databases).
+    pub third: (&'static str, String),
     pub state: &'static str,
     pub tone: &'static str,
 }
@@ -89,21 +90,28 @@ async fn list(State(s): State<AppState>, theme: Theme) -> AppResult<Response> {
             _ => (t.src_ok, "ok"),
         };
         let n = src.exclude_list().len();
+        let (path, third) = if src.is_postgres() {
+            let (text, count) = databases_text(&s).await;
+            (text, (t.src_databases, count))
+        } else if src.snapshot_mode {
+            (
+                (t.src_newest_in)(&src.stable_path()),
+                (t.src_excludes, (t.src_patterns)(n)),
+            )
+        } else {
+            (src.path.clone(), (t.src_excludes, (t.src_patterns)(n)))
+        };
         cards.push(Card {
             id: src.id,
             badge: badge(&src.name),
             name: src.name.clone(),
-            path: if src.snapshot_mode {
-                (t.src_newest_in)(&src.stable_path())
-            } else {
-                src.path.clone()
-            },
+            path,
             description: src.description.clone(),
             size: size.map_or("–".into(), fmt::bytes),
             last: last
                 .and_then(|j| j.finished_at)
                 .map_or("–".into(), |at| fmt::when(at, now)),
-            excludes: (t.src_patterns)(n),
+            third,
             state,
             tone,
         });
@@ -132,6 +140,33 @@ async fn list(State(s): State<AppState>, theme: Theme) -> AppResult<Response> {
         cards,
     };
     Ok(Html(page.render()?).into_response())
+}
+
+/// The labelled databases for the card of the database source, and their
+/// number; says what is missing when one cannot be reached.
+async fn databases_text(s: &AppState) -> (String, String) {
+    let t = crate::i18n::t();
+    let Some(docker) = s.queue.docker() else {
+        return (t.db_no_docker.into(), "–".into());
+    };
+    let dbs = match docker.databases().await {
+        Ok(d) => d,
+        Err(m) => return ((t.msg)(&m), "–".into()),
+    };
+    if dbs.is_empty() {
+        return (t.db_none.into(), "0".into());
+    }
+    let own = docker.own_networks().await;
+    let names: Vec<String> = dbs
+        .iter()
+        .map(|d| match &own {
+            Some(own) if !d.networks.iter().any(|n| own.contains(n)) => {
+                (t.db_other_network)(&d.label(), d.networks.first().map_or("", String::as_str))
+            }
+            _ => d.label(),
+        })
+        .collect();
+    (names.join(", "), dbs.len().to_string())
 }
 
 // ---------------------------------------------------------------------------
@@ -248,6 +283,7 @@ async fn save_source(s: &AppState, theme: Theme, id: i64, f: SourceForm) -> AppR
         enabled: f.enabled.is_some(),
         snapshot_mode: f.snapshot_mode.is_some(),
         subpath: f.subpath.trim().trim_matches('/').to_string(),
+        kind: String::new(),
     };
     match validate(s, &f) {
         Ok(path) => source.path = path,
@@ -272,9 +308,26 @@ async fn save_existing(
     Path(id): Path<i64>,
     Form(f): Form<SourceForm>,
 ) -> AppResult<Response> {
-    db::sources::get(&s.db, id)
+    let old = db::sources::get(&s.db, id)
         .await?
         .ok_or(AppError::NotFound)?;
+    if old.is_postgres() {
+        // Path and kind are fixed; only name, note and switch change.
+        let name = f.name.trim();
+        let source = Source {
+            name: if name.is_empty() {
+                old.name.clone()
+            } else {
+                name.to_string()
+            },
+            description: f.description.trim().to_string(),
+            enabled: f.enabled.is_some(),
+            ..old
+        };
+        db::sources::save(&s.db, &source).await?;
+        s.ha.republish.notify_one();
+        return Ok(Redirect::to("/quellen").into_response());
+    }
     save_source(&s, theme, id, f).await
 }
 
