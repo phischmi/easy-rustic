@@ -44,6 +44,14 @@ impl Lang {
     }
 
     /// The language's own name, for the switch.
+    /// The language the toggle switches to.
+    pub fn other(self) -> Lang {
+        match self {
+            Lang::De => Lang::En,
+            Lang::En => Lang::De,
+        }
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Lang::De => "Deutsch",

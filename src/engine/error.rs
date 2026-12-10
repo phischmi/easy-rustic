@@ -12,6 +12,8 @@ pub enum ErrorKind {
     Incomplete,
     SourceMissing,
     Unreachable,
+    /// The connection broke off during a transfer.
+    ConnectionLost,
     AccessDenied,
     StorageFull,
     BadConfig,
@@ -91,12 +93,17 @@ pub(super) fn classify(text: &str) -> ErrorKind {
         "dns error",
         "connection refused",
         "connect error",
-        "error sending request",
-        "timed out",
         "network is unreachable",
         "tls",
     ]) {
         ErrorKind::Unreachable
+    } else if has(&[
+        "error sending request",
+        "connection reset",
+        "broken pipe",
+        "timed out",
+    ]) {
+        ErrorKind::ConnectionLost
     } else if has(&["not supported", "could not load the backend"]) {
         ErrorKind::BadConfig
     } else {
@@ -117,6 +124,12 @@ mod tests {
         assert_eq!(
             classify("PermissionDenied (persistent) at list"),
             ErrorKind::AccessDenied
+        );
+        assert_eq!(
+            classify(
+                "Unexpected (persistent) at write, context: { written: 38296629 } => send http request, source: error sending request"
+            ),
+            ErrorKind::ConnectionLost
         );
         assert_eq!(classify("NoSuchBucket"), ErrorKind::RepoMissing);
         assert_eq!(

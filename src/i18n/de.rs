@@ -9,12 +9,13 @@ pub static TR: Tr = Tr {
     nav_sources: "Was wird gesichert?",
     nav_restore: "Datei zurückholen",
     nav_retention: "Aufbewahrung",
+    nav_history: "Verlauf",
     nav_settings: "Einstellungen",
     theme_label: "Darstellung",
     theme_system: "System",
     theme_light: "Hell",
     theme_dark: "Dunkel",
-    lang_label: "Sprache",
+    switch_lang: "Auf Englisch umschalten",
     logout: "Abmelden",
     source_code: "Quellcode",
     storage_target: "Speicherziel",
@@ -658,6 +659,10 @@ fn engine_error(k: ErrorKind) -> String {
         ErrorKind::Unreachable => (
             "Das Speicherziel ist nicht erreichbar.",
             "Prüfe die Internetverbindung der NAS und Adresse und Bucket unter Einstellungen → Speicherziel.",
+        ),
+        ErrorKind::ConnectionLost => (
+            "Die Verbindung zum Speicherziel ist während der Übertragung abgebrochen.",
+            "Ein Backup versucht easy-rustic nach 10 Minuten einmal erneut, sonst beim nächsten geplanten Lauf.",
         ),
         ErrorKind::AccessDenied => (
             "Das Speicherziel verweigert den Zugriff.",

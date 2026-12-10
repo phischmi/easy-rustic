@@ -1,6 +1,6 @@
 [package]
 name = "easy-rustic"
-version = "0.3.6"
+version = "0.3.7"
 edition = "2024"
 description = "Simple web UI for backups with rustic (restic-compatible) and Home Assistant integration"
 license = "AGPL-3.0-or-later"
