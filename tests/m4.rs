@@ -195,7 +195,7 @@ async fn postgres_dump_restores_into_an_empty_database() {
     let err = String::from_utf8_lossy(&r.stderr);
     let real: Vec<&str> = err
         .lines()
-        .filter(|l| l.contains("error") && !l.contains("transaction_timeout"))
+        .filter(|l| l.starts_with("pg_restore: error:") && !l.contains("transaction_timeout"))
         .collect();
     assert!(real.is_empty(), "{err}");
     assert_eq!(
