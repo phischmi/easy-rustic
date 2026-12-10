@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-- The acorn in the logo is larger, shaded in two tones and casts a soft shadow. Sidebar and login page use
-  the favicon itself, so the logo looks the same in light and dark mode.
+- The acorn in the logo is larger, shaded in two tones and casts a soft shadow. In sidebar and login page
+  it follows the theme: mint with a dark acorn in dark mode, dark green with a light acorn in light mode.
 - New storage targets besides S3: WebDAV (Nextcloud, kDrive, Hetzner Storage Box, pCloud …) and a REST
   server (restic's rest-server, e.g. on a second NAS). Chosen in the settings; the fields of the other
   kinds are kept, so switching back restores them. The S3 card names some providers it covers.
