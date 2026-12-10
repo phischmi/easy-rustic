@@ -34,7 +34,7 @@ plurals and word order are up to each language.
 
    ```sh
    mkdir -p secrets
-   docker run --rm -i ghcr.io/phischmi/easy-rustic:0.4 hash-password > secrets/admin_hash
+   docker run --rm -i ghcr.io/phischmi/easy-rustic:0.5 hash-password > secrets/admin_hash
    chmod 600 secrets/*
    ```
 
@@ -280,8 +280,8 @@ reloaded once so the cookie is sent, which saves you a second sign-in.
 
 ## Updates
 
-`compose.yml` pins the image to a minor version (`:0.4`): fixes (0.4.x) arrive with `docker compose pull`,
-a new feature release (0.4) only when you change the tag. Releases and their changes are listed on the
+`compose.yml` pins the image to a minor version (`:0.5`): fixes (0.5.x) arrive with `docker compose pull`,
+a new feature release (0.6) only when you change the tag. Releases and their changes are listed on the
 GitHub releases page and in `CHANGELOG.md`.
 
 ## Emergency restore without easy-rustic
