@@ -29,7 +29,6 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/einstellungen", get(page))
         .route("/einstellungen/speicherziel", post(save_storage))
-        .route("/einstellungen/zweitkopie", post(save_copy))
         .route("/einstellungen/mqtt", post(save_mqtt))
         .route("/einstellungen/zeitplan", post(save_schedule))
         .route("/einstellungen/restore-test", post(save_restore_test))
@@ -53,11 +52,6 @@ struct Page {
     password_env: Option<String>,
     connection: (String, &'static str),
     target: Target,
-    main_form: TargetForm,
-    copy_form: TargetForm,
-    /// Pill of the second copy: last result or "off".
-    copy_state: (String, &'static str),
-    copy_on: bool,
     daily_time: String,
     custom: bool,
     next_run: String,
@@ -72,29 +66,12 @@ struct Page {
 struct Target {
     state: (&'static str, &'static str),
     repo_env: bool,
-    password_env: bool,
-    password_set: bool,
-}
-
-/// The fields of one storage target (main or second copy).
-struct TargetForm {
-    st: crate::settings::StorageSettings,
     key_env: bool,
     secret_env: bool,
+    password_env: bool,
     secret_set: bool,
     rest_password_set: bool,
-}
-
-impl TargetForm {
-    fn new(st: &crate::settings::StorageSettings, key_env: bool, secret_env: bool) -> Self {
-        Self {
-            secret_set: st.secret_access_key.is_some(),
-            rest_password_set: st.rest_password.is_some(),
-            st: st.clone(),
-            key_env,
-            secret_env,
-        }
-    }
+    password_set: bool,
 }
 
 impl Target {
@@ -110,7 +87,11 @@ impl Target {
                 RepoState::Error(_) => (t.tg_error, "error"),
             },
             repo_env: e.repository.is_some(),
+            key_env: e.s3.access_key_id.is_some(),
+            secret_env: e.s3.secret_access_key.is_some(),
             password_env: e.password.is_some(),
+            secret_set: s.storage.secret_access_key.is_some(),
+            rest_password_set: s.storage.rest_password.is_some(),
             password_set: s.storage.password.is_some(),
         }
     }
@@ -170,33 +151,8 @@ async fn page(
         Some(at) => (t().m_next_test)(&fmt::when(at.timestamp(), now.timestamp())),
         None => t().m_test_off.into(),
     };
-    let e = &st.cfg.env_target;
-    let copy_on = st.queue.copy_engine().config().is_some();
-    let copy_state = if !s.copy.enabled {
-        (t().cp_off.to_string(), "muted")
-    } else {
-        match crate::db::jobs::last_done(&st.db, crate::db::jobs::KIND_COPY).await? {
-            None => (t().cp_none.to_string(), "muted"),
-            Some(j) if j.status == "ok" => (
-                (t().cp_last)(&fmt::when_lower(
-                    j.finished_at.unwrap_or(j.queued_at),
-                    now.timestamp(),
-                )),
-                "ok",
-            ),
-            Some(_) => (t().tg_error.to_string(), "error"),
-        }
-    };
     let page = Page {
         layout: Layout::new(&st, theme, "settings").await?,
-        main_form: TargetForm::new(
-            &s.storage,
-            e.s3.access_key_id.is_some(),
-            e.s3.secret_access_key.is_some(),
-        ),
-        copy_form: TargetForm::new(&s.copy.target, false, false),
-        copy_state,
-        copy_on,
         test_last,
         test_next,
         saved: q.gespeichert,
@@ -237,9 +193,6 @@ fn error_text(code: &str) -> Option<String> {
         "bucket" => t.tg_err_bucket,
         "pfad" => t.tg_err_path,
         "ordner" => t.tg_err_local,
-        "kopie-gleich" => t.cp_err_same,
-        "kopie-unvollstaendig" => t.cp_err_incomplete,
-        "kopie-haupt" => t.cp_err_main,
         "rest" => t.tg_err_rest,
         "passwort" => t.tg_err_pw,
         _ => return None,
@@ -324,78 +277,71 @@ fn bucket_ok(b: &str) -> bool {
         && edge(b.chars().last())
 }
 
-/// Checks the form and writes the target fields (all kinds) into `t`;
-/// the repository password is handled by the caller. Returns the error code.
-fn apply_target(
-    f: &StorageForm,
-    t: &mut crate::settings::StorageSettings,
-) -> Result<(), &'static str> {
-    let endpoint = match f.endpoint.trim() {
-        "" => String::new(),
-        x => endpoint(x).ok_or("endpoint")?,
-    };
-    let bucket = f.bucket.trim();
-    if !bucket.is_empty() && !bucket_ok(bucket) {
-        return Err("bucket");
-    }
-    let path = f.path.trim().trim_matches('/').to_string();
-    if path.split('/').any(|p| p == "..") {
-        return Err("pfad");
-    }
-    let local = match f.local_path.trim() {
-        "" => String::new(),
-        x => local_path(x).ok_or("ordner")?,
-    };
-    let rest = match f.rest_url.trim() {
-        "" => String::new(),
-        x => rest_url(x).ok_or("rest")?,
-    };
-    t.kind = crate::settings::TargetKind::parse(&f.kind).unwrap_or_default();
-    t.local_path = local;
-    t.rest_url = rest;
-    t.rest_user = f.rest_user.trim().to_string();
-    if !f.rest_password.is_empty() {
-        t.rest_password = Some(f.rest_password.clone());
-    }
-    t.endpoint = endpoint;
-    t.bucket = bucket.to_string();
-    t.path = path;
-    t.region = f.region.trim().to_string();
-    let key = f.access_key_id.trim();
-    t.access_key_id = (!key.is_empty()).then(|| key.to_string());
-    if !f.secret_access_key.trim().is_empty() {
-        t.secret_access_key = Some(f.secret_access_key.trim().to_string());
-    }
-    Ok(())
-}
-
 async fn save_storage(
     State(st): State<AppState>,
     theme: Theme,
     Form(f): Form<StorageForm>,
 ) -> AppResult<Response> {
     let e = &st.cfg.env_target;
+    let (endpoint_in, bucket) = (f.endpoint.trim(), f.bucket.trim());
+    let endpoint = match endpoint_in {
+        "" => String::new(),
+        x => match endpoint(x) {
+            Some(e) => e,
+            None => return Ok(failed("endpoint")),
+        },
+    };
+    if !bucket.is_empty() && !bucket_ok(bucket) {
+        return Ok(failed("bucket"));
+    }
+    let path = f.path.trim().trim_matches('/').to_string();
+    if path.split('/').any(|p| p == "..") {
+        return Ok(failed("pfad"));
+    }
     if !f.password.is_empty() && f.password.chars().count() < 10 {
         return Ok(failed("passwort"));
     }
-    let mut target = st.settings.get().storage;
-    if let Err(code) = apply_target(&f, &mut target) {
-        return Ok(failed(code));
-    }
+    let kind = crate::settings::TargetKind::parse(&f.kind).unwrap_or_default();
+    let local = match f.local_path.trim() {
+        "" => String::new(),
+        x => match local_path(x) {
+            Some(p) => p,
+            None => return Ok(failed("ordner")),
+        },
+    };
+    let rest = match f.rest_url.trim() {
+        "" => String::new(),
+        x => match rest_url(x) {
+            Some(u) => u,
+            None => return Ok(failed("rest")),
+        },
+    };
     let mut generated = None;
     st.settings
         .update(|s| {
-            let password = s.storage.password.take();
-            s.storage = target;
             let t = &mut s.storage;
+            t.kind = kind;
+            t.local_path = local;
+            t.rest_url = rest;
+            t.rest_user = f.rest_user.trim().to_string();
+            if !f.rest_password.is_empty() {
+                t.rest_password = Some(f.rest_password);
+            }
+            t.endpoint = endpoint;
+            t.bucket = bucket.to_string();
+            t.path = path;
+            t.region = f.region.trim().to_string();
+            let key = f.access_key_id.trim();
+            t.access_key_id = (!key.is_empty()).then(|| key.to_string());
+            if !f.secret_access_key.trim().is_empty() {
+                t.secret_access_key = Some(f.secret_access_key.trim().to_string());
+            }
             if !f.password.is_empty() {
                 t.password = Some(f.password);
-            } else if password.is_none() && e.password.is_none() && t.repository().is_some() {
+            } else if t.password.is_none() && e.password.is_none() && t.repository().is_some() {
                 let pw = crate::util::random_token(24);
                 t.password = Some(pw.clone());
                 generated = Some(pw);
-            } else {
-                t.password = password;
             }
         })
         .await?;
@@ -411,55 +357,6 @@ async fn save_storage(
     resp.headers_mut()
         .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     Ok(resp)
-}
-
-#[derive(Deserialize)]
-struct CopyForm {
-    enabled: Option<String>,
-    #[serde(flatten)]
-    target: StorageForm,
-}
-
-async fn save_copy(State(st): State<AppState>, Form(f): Form<CopyForm>) -> AppResult<Response> {
-    let s = st.settings.get();
-    let mut target = s.copy.target.clone();
-    if let Err(code) = apply_target(&f.target, &mut target) {
-        return Ok(Redirect::to(&format!("/einstellungen?fehler={code}")).into_response());
-    }
-    let enabled = f.enabled.is_some();
-    let err = |code: &str| Redirect::to(&format!("/einstellungen?fehler={code}")).into_response();
-    if enabled {
-        let Some(repo) = target.repository() else {
-            return Ok(err("kopie-unvollstaendig"));
-        };
-        let Some(main) = st.cfg.rustic(&s.storage) else {
-            return Ok(err("kopie-haupt"));
-        };
-        if repo == main.repository.0 {
-            return Ok(err("kopie-gleich"));
-        }
-    }
-    let first = enabled && !s.copy.enabled;
-    st.settings
-        .update(|s| {
-            s.copy.enabled = enabled;
-            s.copy.target = target;
-        })
-        .await?;
-    if first {
-        // Wait for the watcher to configure the engine, then copy at once.
-        let q = st.queue.clone();
-        tokio::spawn(async move {
-            for _ in 0..20 {
-                if q.copy_engine().config().is_some() {
-                    let _ = q.copy().await;
-                    return;
-                }
-                tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-            }
-        });
-    }
-    Ok(Redirect::to("/einstellungen?gespeichert=zweitkopie#zweitkopie").into_response())
 }
 
 #[derive(Deserialize)]

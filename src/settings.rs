@@ -45,8 +45,6 @@ pub struct Settings {
     pub mqtt: MqttSettings,
     /// Not part of the configuration export.
     pub storage: StorageSettings,
-    /// Second copy of every backup; not part of the export either.
-    pub copy: CopySettings,
     /// Cron expression for the automatic backup of all sources.
     pub schedule: String,
     /// Paths shown as "not backed up" unless a source covers them.
@@ -70,7 +68,6 @@ impl Default for Settings {
         Self {
             mqtt: MqttSettings::default(),
             storage: StorageSettings::default(),
-            copy: CopySettings::default(),
             schedule: DEFAULT_SCHEDULE.into(),
             gap_paths: Vec::new(),
             global_excludes: DEFAULT_EXCLUDES.iter().map(|s| s.to_string()).collect(),
@@ -226,28 +223,6 @@ impl StorageSettings {
                     )
                 })
             }
-        }
-    }
-}
-
-/// The second target: after every backup the new snapshots are copied
-/// there. Same repository password and retention as the main target.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct CopySettings {
-    pub enabled: bool,
-    /// Its own `password` field stays unused.
-    pub target: StorageSettings,
-}
-
-impl Default for CopySettings {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            target: StorageSettings {
-                kind: TargetKind::Local,
-                ..Default::default()
-            },
         }
     }
 }

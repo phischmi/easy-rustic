@@ -127,9 +127,7 @@ async fn serve() -> Result<()> {
         dir: cfg.dump_dir.clone(),
         scratch: cfg.data_dir.join("restore-test"),
     };
-    let copy_engine = Arc::new(RusticEngine::new(cfg.rustic_copy(&settings.get())));
-    let queue = Queue::new(db.clone(), engine.clone(), cfg.storage_quota_bytes, dumps)
-        .with_copy(copy_engine.clone());
+    let queue = Queue::new(db.clone(), engine.clone(), cfg.storage_quota_bytes, dumps);
     let state = AppState {
         db: db.clone(),
         cfg: cfg.clone(),
@@ -143,23 +141,15 @@ async fn serve() -> Result<()> {
     let (c, q) = (cfg.clone(), queue.clone());
     tokio::spawn(async move {
         let mut storage = rx.borrow().storage.clone();
-        let mut copy = rx.borrow().copy.clone();
         loop {
             let s = rx.borrow_and_update().clone();
             c.bandwidth_mbit
                 .store(s.bandwidth_mbit, std::sync::atomic::Ordering::Relaxed);
-            // The copy opens with the main target's password: both changes count.
-            let copy_changed = s.copy != copy || s.storage != storage;
             if s.storage != storage {
                 info!("storage target changed");
                 engine.configure(c.rustic(&s.storage));
                 q.recheck().await;
-                storage = s.storage.clone();
-            }
-            if copy_changed {
-                info!(enabled = s.copy.enabled, "second copy changed");
-                copy_engine.configure(c.rustic_copy(&s));
-                copy = s.copy;
+                storage = s.storage;
             }
             if rx.changed().await.is_err() {
                 return;

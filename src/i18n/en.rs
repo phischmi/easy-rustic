@@ -73,27 +73,8 @@ pub static TR: Tr = Tr {
     tg_rest_auth_hint: "Only needed if the rest-server requires a login (.htpasswd).",
     tg_err_local: "Enter the folder as an absolute path in the container, e.g. /backup, without “..”.",
     tg_err_rest: "Enter the address of the REST server without user and password, e.g. https://nas2:8000/easy-rustic.",
-    nav_collapse: "Collapse",
-    nav_expand: "Expand",
-    cp_title: "Second copy",
-    cp_intro: "After every backup easy-rustic also copies the new states to a second target, e.g. a USB disk or a REST server at a friend's place. If the main target fails, the data is still there. The copy uses the same repository password and retention as the main target; the first time, easy-rustic creates the repository there itself.",
-    cp_enable: "Send a copy to a second target after every backup",
-    cp_off: "off",
-    cp_none: "no copy yet",
-    cp_last: |w| format!("last copy {w}"),
-    cp_now: "Copy now",
-    cp_err_same: "The second copy needs a different target than the main one.",
-    cp_err_incomplete: "Fill in the second copy's target completely before switching it on.",
-    cp_err_main: "Set up the main target first; the second copy uses its repository password.",
-    h_copy: "Second copy",
-    h_copy_cleanup: "Second copy cleanup",
-    st_copy_running: "Second copy running",
-    st_copy_cleanup_running: "Cleaning up the second copy",
-    st_copy_failed: "Second copy failed",
-    st_copy_failed_text: |e, last| format!("{e} The main target is backed up. {last}"),
-    st_copy_last_ok: |a| format!("Last successful copy: {a}."),
-    st_copy_never: "No successful copy yet.",
-    st_copy_ok: |w| format!("second copy {w}"),
+    nav_collapse: "Collapse sidebar",
+    nav_expand: "Expand sidebar",
     storage_used: "Storage used",
     login_title: "Sign in",
     login_intro: "Sign in to see your backups.",
@@ -809,21 +790,6 @@ fn msg(m: &Msg) -> String {
             "{files} restored files differ from the storage target. Run the cleanup with check and look at the details."
         ),
         Msg::NothingToTest => "No backup to test yet.".into(),
-        Msg::Copied { copied, snapshots, created } => {
-            let new = match copied {
-                0 => "Nothing new to copy".to_string(),
-                1 => "1 new state copied".to_string(),
-                n => format!("{n} new states copied"),
-            };
-            let made = if *created { " Repository created." } else { "" };
-            let total = match snapshots {
-                1 => "1 state".to_string(),
-                n => format!("{n} states"),
-            };
-            format!("{new}; {total} in the second copy.{made}")
-        }
-        Msg::CopyOff => "The second copy is switched off.".into(),
-        Msg::CopyEngine { kind } => format!("Second copy: {}", engine_error(*kind)),
         Msg::DumpUnreadable { file, error } => format!("The dump {file} cannot be read: {error}"),
         Msg::RolloverDone {
             removed,

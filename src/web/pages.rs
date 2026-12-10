@@ -33,7 +33,6 @@ pub fn routes() -> Router<AppState> {
         .route("/events", get(events))
         .route("/backup", post(backup_now))
         .route("/repo/init", post(repo_init))
-        .route("/zweitkopie", post(copy_now))
         .route("/fragmente/speicher", get(storage_box))
 }
 
@@ -126,8 +125,6 @@ async fn status_view(s: &AppState, live: &Live) -> AppResult<StatusView> {
             jobs::KIND_RESTORE => (t.st_restore_running)(&r.label),
             jobs::KIND_CLEANUP => t.st_cleanup_running.into(),
             jobs::KIND_ROLLOVER => t.st_rollover_running.into(),
-            jobs::KIND_COPY => t.st_copy_running.into(),
-            jobs::KIND_COPY_CLEANUP => t.st_copy_cleanup_running.into(),
             _ => t.st_refresh_running.into(),
         };
         let mut v = StatusView::new("running", title, t.st_preparing);
@@ -213,30 +210,6 @@ async fn status_view(s: &AppState, live: &Live) -> AppResult<StatusView> {
         return Ok(v);
     }
 
-    // The second copy: a failed last copy is a problem of its own.
-    let copy_on = s.queue.copy_engine().config().is_some();
-    let copy_last = if copy_on {
-        jobs::last_done(&s.db, jobs::KIND_COPY).await?
-    } else {
-        None
-    };
-    if let Some(c) = copy_last.as_ref().filter(|c| c.status != "ok") {
-        let ok = jobs::last_ok(&s.db, jobs::KIND_COPY).await?;
-        let since = match ok.and_then(|j| j.finished_at) {
-            Some(at) => (t.st_copy_last_ok)(&fmt::ago(at, now)),
-            None => t.st_copy_never.into(),
-        };
-        let error = c.error.as_deref().map(jobs::text).unwrap_or_default();
-        let mut v = StatusView::new(
-            "error",
-            t.st_copy_failed,
-            (t.st_copy_failed_text)(&error, &since),
-        );
-        v.details = c.stderr.clone().filter(|s| !s.is_empty());
-        v.action = Some((t.retry, "/zweitkopie"));
-        return Ok(v);
-    }
-
     let at = last.finished_at.unwrap_or(last.queued_at);
     let mut parts = vec![(t.st_last_backup)(&fmt::when_lower(at, now))];
     if let Some(d) = last.duration_secs() {
@@ -244,10 +217,6 @@ async fn status_view(s: &AppState, live: &Live) -> AppResult<StatusView> {
     }
     if let Some(a) = last.data_added {
         parts.push((t.new_data)(&fmt::bytes(a as u64)));
-    }
-    if let Some(c) = &copy_last {
-        let at = c.finished_at.unwrap_or(c.queued_at);
-        parts.push((t.st_copy_ok)(&fmt::when_lower(at, now)));
     }
     Ok(StatusView::new("ok", t.st_all_safe, parts.join(" · ")))
 }
@@ -533,12 +502,6 @@ async fn repo_init(State(s): State<AppState>, headers: HeaderMap) -> AppResult<R
     if matches!(s.queue.repo_state(), RepoState::Missing) {
         s.queue.enqueue(jobs::KIND_INIT, "storage target").await?;
     }
-    Ok(back_home(&headers))
-}
-
-/// Copy to the second target now, e.g. after a failed copy.
-async fn copy_now(State(s): State<AppState>, headers: HeaderMap) -> AppResult<Response> {
-    s.queue.copy().await?;
     Ok(back_home(&headers))
 }
 

@@ -114,18 +114,6 @@ even though the snapshot's name changes daily. "Newest" means the highest name i
 (dates and counters sort correctly); the form shows which one that is. If no new snapshot appears
 for 36 hours, the backup fails rather than silently saving an old state.
 
-## Second copy
-
-Under **Settings → Second copy** you can send every backup to a second target as well, e.g. a USB disk
-on the NAS or a REST server at a friend's place (3-2-1 rule: if the main target fails, the data is still
-there). After each backup easy-rustic copies the new states over; the first time it creates the
-repository there itself, with the same chunker settings, so the copy deduplicates just as well. The
-copy opens with the same repository password and follows the same retention (cleaned up after the main
-target). A failed copy shows up in the overview; the main target stays backed up.
-
-Restoring from the second copy in the UI follows in a later version; until then it is a normal
-restic repository: `restic -r <copy> restore latest --target …` with the same password.
-
 ## Bandwidth
 
 Under **Settings → Bandwidth to the storage target** you can cap the transfer rate to the storage target

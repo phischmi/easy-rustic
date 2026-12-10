@@ -424,8 +424,6 @@ input.toggle:disabled { opacity: .5; cursor: not-allowed; }
 .form:has(input[name="kind"][value="s3"]:checked) .tg-s3,
 .form:has(input[name="kind"][value="local"]:checked) .tg-local,
 .form:has(input[name="kind"][value="rest"]:checked) .tg-rest { display: flex; }
-/* Second copy switched off: no target fields */
-.form:has(input[name="enabled"]:not(:checked)) > :is(fieldset, .tg-fields) { display: none !important; }
 
 /* Narrow screens: navigation on top, cards in one column */
 @media (max-width: 800px) {
