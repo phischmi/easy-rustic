@@ -37,6 +37,7 @@ pub static ASSET_VERSION: std::sync::LazyLock<String> = std::sync::LazyLock::new
     for b in [
         &include_bytes!("../../static/app.css")[..],
         include_bytes!("../../static/app.js"),
+        include_bytes!("../../static/favicon.svg"),
     ]
     .concat()
     {

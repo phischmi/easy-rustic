@@ -11,6 +11,8 @@
   verifies them against the repository, checks the newest dumps with `pg_restore --list`. The result is
   shown in the overview, the history, the settings and Home Assistant; a failed test is a problem.
 - Each source card has its own "Back up now" button.
+- New logo: an acorn with a check, stored away for winter. Favicon and sidebar; the favicon's URL now
+  changes with its content, so browsers pick up the new one.
 - The page "What is backed up?" lists the databases found and says when easy-rustic is not in a
   database's network.
 

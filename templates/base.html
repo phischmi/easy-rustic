@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <meta name="htmx-config" content='{"includeIndicatorStyles":false,"allowEval":false}'>
   <title>{% block title %}{% endblock %} · {{ layout.app }}</title>
-  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/static/favicon.svg?v={{ crate::web::ASSET_VERSION.as_str() }}" type="image/svg+xml">
   <link rel="stylesheet" href="/static/app.css?v={{ crate::web::ASSET_VERSION.as_str() }}">
   <script src="/static/app.js?v={{ crate::web::ASSET_VERSION.as_str() }}" defer></script>
   <script src="/static/htmx.min.js?v={{ crate::web::ASSET_VERSION.as_str() }}" defer></script>
@@ -16,7 +16,7 @@
 <div class="shell">
   <nav class="sidebar" aria-label="{{ layout.t.nav_main }}">
     <a class="brand" href="/">
-      <span class="brand-mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/></svg></span>
+      <span class="brand-mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="rotate(-18 12 12)"><path d="M4.5 10c0-3.5 3.4-6.3 7.5-6.3s7.5 2.8 7.5 6.3z" fill="currentColor"/><path d="M12 3.7c0-1.2.6-2.2 1.8-2.6"/><path d="M6.6 11.6c.3 4.5 2.6 8.1 5.4 10.1 2.8-2 5.1-5.6 5.4-10.1z" fill="currentColor"/></g><path class="knock" d="M10.4 15.2l2 2 3.4-3.8" stroke-width="2.4"/></svg></span>
       <span>{{ layout.app }}</span>
     </a>
     <div class="nav-links">
