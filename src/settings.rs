@@ -13,6 +13,8 @@ pub const DEFAULT_SCHEDULE: &str = "0 2 * * *";
 pub const DEFAULT_EXCLUDES: [&str; 3] = [".DS_Store", "._*", "Thumbs.db"];
 /// Sundays 04:00.
 pub const DEFAULT_CLEANUP_SCHEDULE: &str = "0 4 * * 0";
+/// First day of the month, 05:00.
+pub const DEFAULT_RESTORE_TEST_SCHEDULE: &str = "0 5 1 * *";
 
 /// The three presets on the retention page (lean, balanced, thorough);
 /// the middle one is the default. Their names are in the text table.
@@ -57,6 +59,8 @@ pub struct Settings {
     pub cleanup_schedule: String,
     /// Storage limit: delete the oldest states when the quota runs full.
     pub storage_limit: bool,
+    /// Cron expression for the restore test; empty turns it off.
+    pub restore_test_schedule: String,
 }
 
 impl Default for Settings {
@@ -72,6 +76,7 @@ impl Default for Settings {
             retention: PRESETS[1],
             cleanup_schedule: DEFAULT_CLEANUP_SCHEDULE.into(),
             storage_limit: true,
+            restore_test_schedule: DEFAULT_RESTORE_TEST_SCHEDULE.into(),
         }
     }
 }

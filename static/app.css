@@ -106,7 +106,7 @@ input[type="password"] {
   background: none; color: var(--text-muted); display: flex; align-items: center; justify-content: center; gap: 6px;
   cursor: pointer;
 }
-.topbar svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.topbar svg, .icon-button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .icon-button:hover { color: var(--text); }
 #theme-toggle:not([data-mode="system"]) .i-system, #theme-toggle:not([data-mode="light"]) .i-light, #theme-toggle:not([data-mode="dark"]) .i-dark { display: none; }
 .lang-code { font-size: 12px; font-weight: 600; }
@@ -221,9 +221,12 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 
 /* Source cards */
 .source-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
-.source-card { display: flex; flex-direction: column; gap: 16px; text-decoration: none; }
+.source-card { position: relative; display: flex; flex-direction: column; gap: 16px; }
+.source-card .stretched { color: inherit; text-decoration: none; }
+.source-card .stretched::after { content: ""; position: absolute; inset: 0; }
+.source-action { position: relative; z-index: 1; margin: -10px -10px 0 0; }
 .source-card:hover { border-color: var(--border-strong); }
-.source-head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 14px; }
+.source-head { display: flex; align-items: flex-start; gap: 14px; }
 .source-badge { width: 44px; height: 44px; border-radius: 12px; background: var(--info-bg); color: var(--info); display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-weight: 700; }
 .source-title { flex: 1 1 160px; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .source-title h2 { font-size: 17px; }

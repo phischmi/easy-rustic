@@ -17,6 +17,9 @@
     <input name="name" value="{{ source.name }}" required maxlength="80" autocomplete="off">
   </label>
 
+  {% if source.is_postgres() %}
+  <p class="hint">{{ t.db_form_hint|safe }}</p>
+  {% else %}
   <div class="field">
     <label for="path">{{ t.folder }}</label>
     <input id="path" name="path" value="{{ source.path }}" required autocomplete="off" spellcheck="false">
@@ -39,17 +42,20 @@
       <input name="subpath" value="{{ source.subpath }}" placeholder="{{ t.src_subpath_placeholder }}" autocomplete="off" spellcheck="false">
     </label>
   </fieldset>
+  {% endif %}
 
   <label class="field">
     <span>{{ t.src_description }}</span>
     <input name="description" value="{{ source.description }}" maxlength="200" autocomplete="off">
   </label>
 
+  {% if !source.is_postgres() %}
   <label class="field">
     <span>{{ t.src_excludes_label }}</span>
     <textarea name="excludes" rows="4" spellcheck="false" placeholder="*.tmp&#10;**/Cache">{{ source.excludes }}</textarea>
     <span class="hint">{{ t.src_excludes_hint }} {{ t.patterns_hint|safe }} {{ t.src_global_before }} <a href="/einstellungen#ausnahmen">{{ t.nav_settings }}</a> {{ t.src_global_after }}{% if !global_excludes.is_empty() %}: <code>{{ global_excludes }}</code>{% endif %}.</span>
   </label>
+  {% endif %}
 
   <label class="check">
     <input type="checkbox" name="enabled" value="1" {% if source.enabled %}checked{% endif %}>
@@ -58,7 +64,7 @@
 
   <div class="form-actions">
     <button class="primary" type="submit">{{ t.save }}</button>
-    {% if source.id != 0 %}<a class="button danger-link" href="/quellen/{{ source.id }}/entfernen">{{ t.src_remove }}</a>{% endif %}
+    {% if source.id != 0 && !source.is_postgres() %}<a class="button danger-link" href="/quellen/{{ source.id }}/entfernen">{{ t.src_remove }}</a>{% endif %}
   </div>
 </form>
 {% endblock %}

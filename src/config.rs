@@ -59,6 +59,10 @@ pub struct Config {
     pub bandwidth_mbit: std::sync::Arc<std::sync::atomic::AtomicU32>,
     /// Storage target values from the environment; each wins over the UI.
     pub env_target: EnvTarget,
+    /// Docker API behind the socket proxy, for Postgres dumps.
+    pub docker_host: Option<String>,
+    /// Staging folder for the dumps; backed up by the "Datenbanken" source.
+    pub dump_dir: PathBuf,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -234,6 +238,8 @@ impl Config {
                     region: var("AWS_DEFAULT_REGION").or_else(|| var("AWS_REGION")),
                 },
             },
+            docker_host: var("DOCKER_HOST").filter(|h| !h.trim().is_empty()),
+            dump_dir: data_dir.join("dumps"),
             data_dir,
             database_url,
         })
@@ -266,6 +272,8 @@ mod tests {
             snapshot_host: String::new(),
             bandwidth_mbit: Default::default(),
             env_target: EnvTarget::default(),
+            docker_host: None,
+            dump_dir: PathBuf::new(),
         };
         let mut ui = crate::settings::StorageSettings {
             endpoint: "https://s3.example.com".into(),

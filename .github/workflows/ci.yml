@@ -34,6 +34,15 @@ jobs:
           RUSTFS_ACCESS_KEY: testkey
           RUSTFS_SECRET_KEY: testsecret123
         ports: ["9000:9000"]
+      # Postgres dumps (M4): the same major version as the NAS database.
+      postgres:
+        image: postgres:14
+        env:
+          POSTGRES_PASSWORD: testpw
+          POSTGRES_DB: app
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -45,6 +54,8 @@ jobs:
           curl -sfL "https://github.com/restic/restic/releases/download/v${RESTIC_VERSION}/restic_${RESTIC_VERSION}_linux_amd64.bz2" | bunzip2 > /usr/local/bin/restic
           chmod 755 /usr/local/bin/restic
           restic version
+      - name: Install the Postgres client (pg_dump, pg_restore, psql)
+        run: sudo apt-get update -q && sudo apt-get install -y -q postgresql-client
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
       - name: Tests (unit, local repository, S3, restic compatibility)
@@ -53,6 +64,8 @@ jobs:
           EASY_RUSTIC_TEST_S3_REPOSITORY: s3:http://localhost:9000/easy-rustic-test/${{ github.run_id }}
           AWS_ACCESS_KEY_ID: testkey
           AWS_SECRET_ACCESS_KEY: testsecret123
+          EASY_RUSTIC_TEST_PG_HOST: localhost
+          PGPASSWORD: testpw
 
   image:
     needs: test

@@ -44,6 +44,18 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
 FROM --platform=$BUILDPLATFORM alpine:${ALPINE_VERSION} AS certs
 RUN apk add --no-cache ca-certificates tzdata
 
+# pg_dump/pg_restore for the database dumps, installed for the target
+# architecture without running anything of it (no QEMU). The newest client
+# reads every older server.
+FROM --platform=$BUILDPLATFORM alpine:${ALPINE_VERSION} AS pg
+ARG TARGETARCH
+ARG PG_MAJOR=18
+RUN arch="$(case "$TARGETARCH" in amd64) echo x86_64 ;; arm64) echo aarch64 ;; esac)" \
+ && apk add --no-cache --no-scripts --initdb --root /pg --arch "$arch" \
+      --keys-dir "/usr/share/apk/keys/$arch" --repositories-file /etc/apk/repositories \
+      "postgresql${PG_MAJOR}-client" \
+ && rm -rf /pg/etc/apk /pg/lib/apk /pg/var /pg/dev /pg/proc /pg/sys
+
 FROM alpine:${ALPINE_VERSION}
 LABEL org.opencontainers.image.description="Simple web UI for backups with rustic (restic-compatible) and Home Assistant integration" \
       org.opencontainers.image.licenses="AGPL-3.0-or-later"
@@ -51,6 +63,8 @@ LABEL org.opencontainers.image.description="Simple web UI for backups with rusti
 COPY --from=certs /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 # rustic reads TZ from the system time zone database for snapshot times.
 COPY --from=certs /usr/share/zoneinfo /usr/share/zoneinfo
+COPY --from=pg /pg/ /
+ENV PATH="/usr/libexec/postgresql18:$PATH"
 COPY --from=builder /app /app
 
 # Runs as root: it must read files of any owner. Drop capabilities in

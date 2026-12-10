@@ -110,6 +110,7 @@ async fn add_source(s: &AppState, name: &str, path: &Path) {
             enabled: true,
             snapshot_mode: false,
             subpath: String::new(),
+            kind: String::new(),
         },
     )
     .await
@@ -617,6 +618,7 @@ async fn global_and_source_excludes() {
             enabled: true,
             snapshot_mode: true,
             subpath: String::new(),
+            kind: String::new(),
         },
     )
     .await

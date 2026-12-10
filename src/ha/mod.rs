@@ -100,6 +100,8 @@ pub struct Facts {
     pub quota_too_small: bool,
     /// The storage limit stopped: more than 20 states would have to go.
     pub rollover_too_many: bool,
+    /// Last restore test: passed, and when.
+    pub restore_test: Option<(bool, i64)>,
 }
 
 impl Facts {
@@ -132,6 +134,9 @@ impl Facts {
             rollover_blocked: limit.blocked,
             quota_too_small: limit.too_small,
             rollover_too_many: limit.too_many,
+            restore_test: jobs::last_done(&s.db, jobs::KIND_RESTORE_TEST)
+                .await?
+                .map(|j| (j.status == "ok", j.finished_at.unwrap_or(j.queued_at))),
         })
     }
 
@@ -160,8 +165,7 @@ pub struct Reason {
     pub text: String,
 }
 
-/// Problem rules that apply now. The restore-test rule has no data yet
-/// (milestone 4).
+/// Problem rules that apply now.
 pub fn problems(f: &Facts, r: &Rules) -> Vec<Reason> {
     let t = crate::i18n::t();
     let mut out = Vec::new();
@@ -177,6 +181,9 @@ pub fn problems(f: &Facts, r: &Rules) -> Vec<Reason> {
     }
     if r.backup_failed && f.last_backup_failed {
         add("backup_failed", t.pr_backup_failed.into());
+    }
+    if r.restore_test_failed && matches!(f.restore_test, Some((false, _))) {
+        add("restore_test_failed", t.pr_restore_test.into());
     }
     if r.storage
         && let Some(p) = f.storage_pct()

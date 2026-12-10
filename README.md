@@ -34,7 +34,7 @@ plurals and word order are up to each language.
 
    ```sh
    mkdir -p secrets
-   docker run --rm -i ghcr.io/phischmi/easy-rustic:0.3 hash-password > secrets/admin_hash
+   docker run --rm -i ghcr.io/phischmi/easy-rustic:0.4 hash-password > secrets/admin_hash
    chmod 600 secrets/*
    ```
 
@@ -76,7 +76,8 @@ Docker secret instead. Secrets may also come from a file named in `<NAME>_FILE`.
 | `EASY_RUSTIC_USER_NAME` | | name in the greeting |
 | `EASY_RUSTIC_HOSTNAME` | `nas` | host name recorded in snapshots (the container's own changes on every recreate) |
 | `EASY_RUSTIC_PUBLIC_URL` | | address of the UI, e.g. `https://backup.example.com` or `http://192.168.1.10:8080`; Home Assistant links to it. It also fixes the cookie's `Secure` flag: on with `https://`, off with `http://`; without it, `Secure` is set when the proxy reports HTTPS (`X-Forwarded-Proto`) |
-| `EASY_RUSTIC_DATA_DIR` | `/data` | SQLite database and repository cache |
+| `DOCKER_HOST` | | Docker API behind the socket proxy, e.g. `tcp://socket-proxy:2375`; turns on the database source (see [Databases](#databases-postgres)) |
+| `EASY_RUSTIC_DATA_DIR` | `/data` | SQLite database, repository cache, dumps (`/data/dumps`), restore test (`/data/restore-test`) |
 | `EASY_RUSTIC_BIND` | `0.0.0.0:8080` | listen address |
 | `EASY_RUSTIC_LOG_FORMAT` | `json` | `pretty` for readable logs |
 | `TZ` / `EASY_RUSTIC_TIMEZONE` | `Europe/Berlin` | time zone for the UI |
@@ -175,6 +176,57 @@ data (median of the last 14 runs of that source), nothing is deleted and Home As
 after ransomware, the old states may be the only intact ones. Each run is logged and shown in the
 history.
 
+## Databases (Postgres)
+
+Copying the data folder of a running database gives an inconsistent copy, so Postgres is backed up
+with `pg_dump`. With `DOCKER_HOST` set, easy-rustic creates a source **Datenbanken**. Before each of its
+runs it asks Docker (read-only, through the socket proxy) for containers with the label
+`rustic.pg.enable=true`, dumps each database over the network into `/data/dumps` (custom format) and
+backs that folder up. If one dump fails, the whole backup of this source fails: a backup without a
+current dump would only look safe.
+
+1. Add the socket proxy and `DOCKER_HOST` as in [`compose.yml`](compose.yml). The proxy allows
+   nothing but reading the container list (`CONTAINERS=1`, `POST=0`).
+2. Put easy-rustic into the Docker network of each database (`immich-app_default` in the example,
+   declared as `external`). `pg_dump` reaches the database by its container name.
+3. Label the database container, e.g. in Immich's `docker-compose.yml`:
+
+   ```yaml
+   database:
+     labels:
+       rustic.pg.enable: "true"
+   ```
+
+User, password and database name come from the container's `POSTGRES_USER`, `POSTGRES_PASSWORD` and
+`POSTGRES_DB` (the official image's variables). Other names can be set with labels:
+
+| Label | Default | Meaning |
+|---|---|---|
+| `rustic.pg.enable` | | `true` to back up this container |
+| `rustic.pg.database` | `POSTGRES_DB`, else the user | database name; several separated by commas |
+| `rustic.pg.user` | `POSTGRES_USER`, else `postgres` | user for `pg_dump` |
+| `rustic.pg.password_env` | `POSTGRES_PASSWORD` | the container variable that holds the password |
+| `rustic.pg.port` | `5432` | port inside the network |
+
+The password goes to `pg_dump` in its environment, never on the command line or into a log. The page
+**What is backed up?** lists the databases found and says when easy-rustic is not in a database's
+network. The image contains the Postgres 18 client, which can dump every older server.
+
+## Restore test
+
+A backup is only as good as its restore. Once a month (1st at 05:00, changeable or off under
+**Settings → Restore test**, or **Test now**) easy-rustic
+
+1. runs `check` and reads about 1 % of the stored data back (`--read-data-subset=1%`),
+2. restores 50 random files of up to 64 MB from the newest state of every source into
+   `/data/restore-test` and reads them again against the repository (like `restore --verify`),
+3. restores the newest database dumps and checks them with `pg_restore --list`,
+
+then deletes the test folder. The result appears in the overview, the history and Home Assistant
+(`sensor.rustic_restore_test`: `passed`, `failed` or `never`); a failed test turns the problem sensor
+on. Big files are left out of the sample to keep the test to minutes; the data check in step 1 still
+covers them.
+
 ## Configuration file
 
 Under **Settings → Configuration as a file** you can export sources, schedules, retention, Home
@@ -213,7 +265,7 @@ reloaded once so the cookie is sent, which saves you a second sign-in.
 
 ## Updates
 
-`compose.yml` pins the image to a minor version (`:0.3`): fixes (0.3.x) arrive with `docker compose pull`,
+`compose.yml` pins the image to a minor version (`:0.4`): fixes (0.4.x) arrive with `docker compose pull`,
 a new feature release (0.4) only when you change the tag. Releases and their changes are listed on the
 GitHub releases page and in `CHANGELOG.md`.
 
@@ -239,6 +291,23 @@ restic mount ./mnt                                # or browse all snapshots as a
 
 restic runs on Linux, macOS and Windows ([installation](https://restic.readthedocs.io/en/stable/020_installation.html)).
 The rustic command line works the same way (`RUSTIC_REPOSITORY`, `RUSTIC_PASSWORD_FILE`).
+
+A database comes back from its dump. Restore the file, then load it into an **empty** database with
+`pg_restore` of version 18 or newer (the dumps are made by the Postgres 18 client), e.g. with the
+official image:
+
+```sh
+restic restore latest --target ./restore --include /data/dumps
+docker run --rm -it --network <db-network> -v ./restore/data/dumps:/dumps postgres:18 \
+  pg_restore -h <db-container> -U <user> -d <empty-database> --no-owner /dumps/<container>-<db>.dump
+```
+
+With a server older than 17 (Immich uses 14), `pg_restore` reports
+`unrecognized configuration parameter "transaction_timeout"` and "errors ignored on restore: 1". That
+setting only exists in newer versions; the data is restored completely.
+
+For Immich, follow its own [restore guide](https://immich.app/docs/administration/backup-and-restore)
+and use the dump from `/data/dumps` instead of Immich's own backup file.
 
 Reading (`snapshots`, `ls`, `restore`, `check`) is safe at any time. Do not run `restic prune` or
 `restic forget` while easy-rustic is running: rustic does not see restic's locks, and two programs

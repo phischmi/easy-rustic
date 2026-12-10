@@ -184,10 +184,18 @@ pub fn states(f: &Facts, reasons: &[Reason]) -> Vec<(String, String)> {
             .to_string(),
         ),
         (topic("progress"), progress_payload(f)),
-        (topic("restore_test"), "never".into()),
+        (
+            topic("restore_test"),
+            match f.restore_test {
+                Some((true, _)) => "passed",
+                Some((false, _)) => "failed",
+                None => "never",
+            }
+            .into(),
+        ),
         (
             topic("restore_test/attributes"),
-            json!({"tested_at": null}).to_string(),
+            json!({"tested_at": f.restore_test.map(|(_, at)| iso(at))}).to_string(),
         ),
         (topic("suspicious_backup"), on_off(f.rollover_blocked)),
         (topic("quota_too_small"), on_off(f.quota_too_small)),

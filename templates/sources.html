@@ -30,22 +30,25 @@
 {% else %}
 <section class="source-grid">
   {% for c in cards %}
-  <a class="card source-card" href="/quellen/{{ c.id }}" aria-label="{{ c.name }}: {{ t.edit }}">
+  <div class="card source-card">
     <div class="source-head">
       <span class="source-badge" aria-hidden="true">{{ c.badge }}</span>
       <div class="source-title">
-        <h2>{{ c.name }}</h2>
+        <h2><a class="stretched" href="/quellen/{{ c.id }}" aria-label="{{ c.name }}: {{ t.edit }}">{{ c.name }}</a></h2>
         <span class="muted small path">{{ c.path }}</span>
+        <span class="source-state tone-{{ c.tone }}">● {{ c.state }}</span>
       </div>
-      <span class="source-state tone-{{ c.tone }}">● {{ c.state }}</span>
+      <form class="source-action" method="post" action="/quellen/{{ c.id }}/sichern">
+        <button class="icon-button" type="submit" title="{{ t.backup_now }}" aria-label="{{ c.name }}: {{ t.backup_now }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.6 1.5A3.75 3.75 0 0 1 17.5 18"/><path d="M12 12v9M8.5 15.5 12 12l3.5 3.5"/></svg></button>
+      </form>
     </div>
     {% if !c.description.is_empty() %}<p class="source-desc">{{ c.description }}</p>{% endif %}
     <dl class="source-facts">
       <div><dt>{{ t.src_size }}</dt><dd>{{ c.size }}</dd></div>
       <div><dt>{{ t.src_last }}</dt><dd>{{ c.last }}</dd></div>
-      <div><dt>{{ t.src_excludes }}</dt><dd>{{ c.excludes }}</dd></div>
+      <div><dt>{{ c.third.0 }}</dt><dd>{{ c.third.1 }}</dd></div>
     </dl>
-  </a>
+  </div>
   {% endfor %}
 </section>
 {% endif %}

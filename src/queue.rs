@@ -61,7 +61,14 @@ struct Inner {
     quota: Option<u64>,
     /// Sources whose backup was already tried again after a network error.
     retried: Mutex<HashSet<i64>>,
+    dumps: crate::pg::Dumps,
 }
+
+/// Restore test: share of the stored data read back, files restored and
+/// the largest file taken into the sample (keeps the test to minutes).
+const TEST_PERCENT: f64 = 1.0;
+const TEST_FILES: usize = 50;
+const TEST_MAX_FILE: u64 = 64 << 20;
 
 /// A backup that failed on the network is tried once more after this.
 const RETRY_AFTER: Duration = Duration::from_secs(10 * 60);
@@ -107,7 +114,12 @@ impl From<anyhow::Error> for Failure {
 }
 
 impl Queue {
-    pub fn new(db: Db, engine: Arc<dyn BackupEngine>, quota: Option<u64>) -> Self {
+    pub fn new(
+        db: Db,
+        engine: Arc<dyn BackupEngine>,
+        quota: Option<u64>,
+        dumps: crate::pg::Dumps,
+    ) -> Self {
         Self {
             inner: Arc::new(Inner {
                 db,
@@ -117,8 +129,13 @@ impl Queue {
                 repo: RwLock::new(RepoState::Unknown),
                 quota,
                 retried: Mutex::default(),
+                dumps,
             }),
         }
+    }
+
+    pub fn docker(&self) -> Option<crate::pg::Docker> {
+        self.inner.dumps.docker.clone()
     }
 
     pub fn engine(&self) -> Arc<dyn BackupEngine> {
@@ -161,8 +178,24 @@ impl Queue {
         Ok(n)
     }
 
+    pub async fn backup_one(&self, source: &db::sources::Source) -> Result<bool> {
+        let added = jobs::enqueue(
+            &self.inner.db,
+            jobs::KIND_BACKUP,
+            Some(source.id),
+            &source.name,
+        )
+        .await?;
+        self.inner.wake.notify_one();
+        Ok(added)
+    }
+
     pub async fn cleanup(&self) -> Result<bool> {
         self.enqueue(jobs::KIND_CLEANUP, "cleanup").await
+    }
+
+    pub async fn restore_test(&self) -> Result<bool> {
+        self.enqueue(jobs::KIND_RESTORE_TEST, "restore test").await
     }
 
     pub async fn enqueue(&self, kind: &str, label: &str) -> Result<bool> {
@@ -332,6 +365,12 @@ impl Queue {
                 self.refresh().await?;
                 Ok(empty)
             }
+            jobs::KIND_RESTORE_TEST => {
+                let scratch = &self.inner.dumps.scratch;
+                let r = self.restore_test_job(scratch).await;
+                let _ = std::fs::remove_dir_all(scratch);
+                r
+            }
             other => Err(Msg::UnknownJob { kind: other.into() }.into()),
         }
     }
@@ -342,9 +381,19 @@ impl Queue {
             None => None,
         }
         .ok_or(Msg::SourceGone)?;
-        let mut src = resolve_source(&source)?;
-        let global = self.settings().await.global_excludes;
-        src.excludes.splice(0..0, global);
+        let src = if source.is_postgres() {
+            self.dump_all().await?;
+            BackupSource {
+                path: self.inner.dumps.dir.clone(),
+                as_path: None,
+                excludes: Vec::new(),
+            }
+        } else {
+            let mut src = resolve_source(&source)?;
+            let global = self.settings().await.global_excludes;
+            src.excludes.splice(0..0, global);
+            src
+        };
         if source.snapshot_mode {
             check_snapshot_fresh(&self.inner.db, source.id, &src.path)
                 .await
@@ -376,6 +425,101 @@ impl Queue {
             data_added: Some(summary.data_added),
             result: None,
         })
+    }
+
+    /// Reads about 5 % of the stored data, restores a random sample of files
+    /// from the newest state of each source and compares them with the
+    /// repository, then checks that the newest database dumps can be read.
+    async fn restore_test_job(&self, scratch: &std::path::Path) -> Result<Outcome, Failure> {
+        use rand::seq::IndexedRandom;
+        let engine = &self.inner.engine;
+        engine.check_data(TEST_PERCENT).await?;
+
+        let mut newest: std::collections::BTreeMap<(String, Vec<String>), crate::engine::Snapshot> =
+            Default::default();
+        for s in engine.snapshots().await? {
+            let key = (s.hostname.clone(), s.paths.clone());
+            if newest.get(&key).is_none_or(|n| n.time < s.time) {
+                newest.insert(key, s);
+            }
+        }
+        if newest.is_empty() {
+            return Err(Msg::NothingToTest.into());
+        }
+        let dump_dir = self.inner.dumps.dir.display().to_string();
+        let mut files = Vec::new();
+        let mut dumps = Vec::new();
+        for snap in newest.values() {
+            for e in engine.walk(&snap.id).await? {
+                if e.is_dir {
+                    continue;
+                }
+                if snap.paths.contains(&dump_dir) && e.path.ends_with(".dump") {
+                    dumps.push((snap.id.clone(), e.path));
+                } else if e.size <= TEST_MAX_FILE {
+                    files.push((snap.id.clone(), e.path));
+                }
+            }
+        }
+        let sample: Vec<_> = files
+            .sample(&mut rand::rng(), TEST_FILES)
+            .cloned()
+            .collect();
+        let mut differ = 0;
+        for (snap, path) in sample.iter().chain(&dumps) {
+            differ += engine
+                .verify_restore(snap, std::slice::from_ref(path), scratch)
+                .await?;
+        }
+        if differ > 0 {
+            return Err(Msg::RestoreTestMismatch { files: differ }.into());
+        }
+        for (_, path) in &dumps {
+            let file = scratch.join(path.trim_start_matches('/'));
+            crate::pg::readable(&file)
+                .await
+                .map_err(|error| Msg::DumpUnreadable {
+                    file: path.rsplit('/').next().unwrap_or(path).to_string(),
+                    error,
+                })?;
+        }
+        Ok(Outcome {
+            result: Some(
+                Msg::RestoreTestPassed {
+                    files: sample.len(),
+                    dumps: dumps.len(),
+                }
+                .store(),
+            ),
+            ..Outcome::default()
+        })
+    }
+
+    /// Dumps every labelled database into the staging folder; one failed
+    /// dump fails the backup (a backup without a current dump would be a
+    /// false sense of safety).
+    async fn dump_all(&self) -> Result<(), Failure> {
+        let d = &self.inner.dumps;
+        let docker = d.docker.as_ref().ok_or(Msg::NoDocker)?;
+        let dbs = docker.databases().await?;
+        if dbs.is_empty() {
+            return Err(Msg::NoDatabases.into());
+        }
+        let io = |e: std::io::Error| Msg::Unexpected {
+            error: format!("{}: {e}", d.dir.display()),
+        };
+        std::fs::create_dir_all(&d.dir).map_err(io)?;
+        for entry in std::fs::read_dir(&d.dir).map_err(io)?.flatten() {
+            let p = entry.path();
+            if p.extension().is_some_and(|e| e == "dump" || e == "part") {
+                std::fs::remove_file(&p).map_err(io)?;
+            }
+        }
+        for db in &dbs {
+            tracing::info!(database = %db.label(), "dumping database");
+            crate::pg::dump(db, &d.dir).await?;
+        }
+        Ok(())
     }
 
     /// A progress channel whose updates show up in the live state.

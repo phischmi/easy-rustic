@@ -23,8 +23,8 @@ use rustic_backend::BackendOptions;
 use rustic_core::{
     BackupOptions, CheckOptions, ConfigOptions, Credentials, KeepOptions, KeyOptions, LimitOption,
     LocalDestination, LsOptions, NoProgressBars, PathList, Progress as RusticProgressHandle,
-    ProgressBars, ProgressType, PruneOptions, Repository, RepositoryOptions, RestoreOptions,
-    RusticError, RusticProgress, SnapshotOptions,
+    ProgressBars, ProgressType, PruneOptions, ReadSubsetOption, Repository, RepositoryOptions,
+    RestoreOptions, RusticError, RusticProgress, SnapshotOptions,
     repofile::{Node, SnapshotFile},
 };
 
@@ -583,6 +583,60 @@ impl BackupEngine for RusticEngine {
         })
         .await?;
         Ok(())
+    }
+
+    async fn check_data(&self, percent: f64) -> Result<()> {
+        self.blocking("check", None, move |cfg| {
+            let repo = opened(&cfg, NoProgressBars)?;
+            let opts = CheckOptions::default()
+                .read_data(true)
+                .read_data_subset(ReadSubsetOption::Percentage(percent));
+            let results = repo.check(opts).map_err(rustic_err)?;
+            results.is_ok().map_err(|e| EngineError {
+                kind: ErrorKind::Damaged,
+                ..rustic_err(e)
+            })
+        })
+        .await?;
+        Ok(())
+    }
+
+    async fn verify_restore(&self, snapshot: &str, paths: &[String], dest: &Path) -> Result<usize> {
+        let (id, paths, dest) = (snapshot.to_string(), paths.to_vec(), dest.to_path_buf());
+        let differ = self
+            .blocking("restore", None, move |cfg| {
+                let repo = opened(&cfg, NoProgressBars)?
+                    .to_indexed()
+                    .map_err(rustic_err)?;
+                let snap = find_snapshot(&repo, &id)?;
+                let restore = RestoreOptions::default();
+                let verify = RestoreOptions::default().verify_existing(true);
+                let mut differ = 0;
+                for path in &paths {
+                    let node = repo
+                        .node_from_snapshot_and_path(&snap, path)
+                        .map_err(rustic_err)?;
+                    let target = dest.join(path.trim_start_matches('/'));
+                    let target = target.to_string_lossy();
+                    let dest = LocalDestination::new(&target, true, true).map_err(rustic_err)?;
+                    let recursive = ls_opts(true);
+                    let ls = || repo.ls(&node, &recursive).map_err(rustic_err);
+                    let plan = repo
+                        .prepare_restore(&restore, ls()?, &dest, false)
+                        .map_err(rustic_err)?;
+                    repo.restore(plan, &restore, ls()?, &dest)
+                        .map_err(rustic_err)?;
+                    // Read the restored file again and compare it with the
+                    // blobs in the repository (restic's `restore --verify`).
+                    let check = repo
+                        .prepare_restore(&verify, ls()?, &dest, true)
+                        .map_err(rustic_err)?;
+                    differ += (check.stats.files.modify + check.stats.files.restore) as usize;
+                }
+                Ok(differ)
+            })
+            .await?;
+        Ok(differ)
     }
 }
 

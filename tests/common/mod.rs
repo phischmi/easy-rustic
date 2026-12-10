@@ -50,6 +50,24 @@ pub async fn state_with(
     engine: Arc<dyn easy_rustic::engine::BackupEngine>,
     quota: Option<u64>,
 ) -> AppState {
+    build(dir, rustic, engine, quota, None).await
+}
+
+/// With a Docker API (e.g. a fake one) for Postgres dumps.
+pub async fn state_with_docker(dir: &Path, rustic: RusticConfig, docker_url: &str) -> AppState {
+    let engine = Arc::new(RusticEngine::new(Some(rustic.clone())));
+    let docker = easy_rustic::pg::Docker::new(docker_url);
+    assert!(docker.is_some());
+    build(dir, rustic, engine, None, docker).await
+}
+
+async fn build(
+    dir: &Path,
+    rustic: RusticConfig,
+    engine: Arc<dyn easy_rustic::engine::BackupEngine>,
+    quota: Option<u64>,
+    docker: Option<easy_rustic::pg::Docker>,
+) -> AppState {
     let url = format!("sqlite://{}", dir.join("test.db").display());
     let db = db::connect(&url).await.unwrap();
     let cfg = Config {
@@ -76,8 +94,15 @@ pub async fn state_with(
             password: Some(rustic.password.clone()),
             s3: rustic.s3.clone(),
         },
+        docker_host: None,
+        dump_dir: dir.join("dumps"),
     };
-    let queue = Queue::new(db.clone(), engine, cfg.storage_quota_bytes);
+    let dumps = easy_rustic::pg::Dumps {
+        docker,
+        dir: cfg.dump_dir.clone(),
+        scratch: cfg.data_dir.join("restore-test"),
+    };
+    let queue = Queue::new(db.clone(), engine, cfg.storage_quota_bytes, dumps);
     AppState {
         settings: SettingsStore::load(db.clone(), None).await.unwrap(),
         db,

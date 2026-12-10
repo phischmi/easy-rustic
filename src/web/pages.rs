@@ -303,11 +303,31 @@ async fn details_view(s: &AppState) -> AppResult<Details> {
         },
         tone: "",
     };
-    let restore_test = Metric {
-        label: t.m_restore_test,
-        value: t.never.into(),
-        sub: t.m_tests_later.into(),
-        tone: "muted",
+    let set = s.settings.get();
+    let next_test = crate::scheduler::next_run(
+        &set.restore_test_schedule,
+        s.cfg.timezone,
+        chrono::Utc::now(),
+    )
+    .map(|d| (t.m_next_test)(&fmt::date(d.timestamp(), now)));
+    let restore_test = match jobs::last_done(&s.db, jobs::KIND_RESTORE_TEST).await? {
+        Some(j) => Metric {
+            label: t.m_restore_test,
+            value: if j.status == "ok" {
+                t.m_test_passed
+            } else {
+                t.failed
+            }
+            .into(),
+            sub: fmt::when(j.finished_at.unwrap_or(j.queued_at), now),
+            tone: if j.status == "ok" { "ok" } else { "error" },
+        },
+        None => Metric {
+            label: t.m_restore_test,
+            value: t.never.into(),
+            sub: next_test.unwrap_or_else(|| t.m_test_off.into()),
+            tone: "muted",
+        },
     };
 
     let runs = jobs::recent(&s.db, jobs::KIND_BACKUP, 5)

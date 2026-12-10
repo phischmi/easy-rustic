@@ -10,6 +10,11 @@ pub static TR: Tr = Tr {
     nav_restore: "Datei zurückholen",
     nav_retention: "Aufbewahrung",
     nav_history: "Verlauf",
+    src_databases: "Datenbanken",
+    db_no_docker: "Kein Zugang zu Docker: DOCKER_HOST fehlt",
+    db_none: "Keine Datenbank markiert (Label rustic.pg.enable=true)",
+    db_form_hint: "Diese Quelle sichert alle Postgres-Datenbanken, deren Container das Label <code>rustic.pg.enable=true</code> tragen. Vor jedem Lauf erstellt easy-rustic mit <code>pg_dump</code> einen frischen Dump; scheitert einer, ist das Backup fehlgeschlagen. Benutzer, Passwort und Datenbank kommen aus den Variablen des Containers (siehe README).",
+    db_other_network: |d, n| format!("{d} (nicht erreichbar: easy-rustic fehlt im Netz {n})"),
     nav_settings: "Einstellungen",
     theme_label: "Darstellung",
     theme_system: "System",
@@ -127,7 +132,9 @@ pub static TR: Tr = Tr {
     m_points: "Wiederherstellungspunkte",
     m_none_yet: "noch keine",
     m_restore_test: "Letzter Restore-Test",
-    m_tests_later: "automatische Tests folgen",
+    m_test_passed: "Bestanden",
+    m_next_test: |d| format!("nächster am {d}"),
+    m_test_off: "automatischer Test ausgeschaltet",
     fc_needs_week: "Prognose ab 7 Tagen Verlauf",
     fc_exhausted: "Kontingent ist ausgeschöpft",
     fc_not_growing: "Speicherbedarf wächst derzeit nicht",
@@ -467,6 +474,7 @@ pub static TR: Tr = Tr {
     ent_model: |v| format!("Backup mit {v}"),
     pr_no_backup: |h| format!("Kein erfolgreiches Backup seit {h} Stunden"),
     pr_storage: |p| format!("Speicher zu {p} % belegt"),
+    pr_restore_test: "Der letzte Restore-Test ist fehlgeschlagen",
     pr_prune_overdue: |d| format!("Seit {d} Tagen nicht aufgeräumt"),
     pr_rollover: |n| {
         if n == 1 {
@@ -544,15 +552,13 @@ pub static TR: Tr = Tr {
     imp_version: |v, ok| {
         format!("Die Datei hat Version {v}, diese easy-rustic-Version versteht nur Version {ok}.")
     },
-    imp_cron: |cleanup, e| {
-        format!(
-            "Der {} „{e}“ ist kein gültiger Cron-Ausdruck.",
-            if cleanup {
-                "Aufräum-Zeitplan"
-            } else {
-                "Backup-Zeitplan"
-            }
-        )
+    imp_cron: |plan, e| {
+        let name = [
+            "Backup-Zeitplan",
+            "Aufräum-Zeitplan",
+            "Zeitplan des Restore-Tests",
+        ][plan];
+        format!("Der {name} „{e}“ ist kein gültiger Cron-Ausdruck.")
     },
     imp_twice: |n| format!("Die Quelle „{n}“ kommt doppelt vor."),
     imp_outside: |n, p, r| format!("Der Ordner von „{n}“ ({p}) liegt außerhalb von {r}."),
@@ -569,6 +575,11 @@ pub static TR: Tr = Tr {
     h_backup: "Backup",
     h_restore: "Zurückholen",
     h_cleanup: "Aufräumen",
+    h_restore_test: "Restore-Test",
+    rt_title: "Restore-Test",
+    rt_intro: "Prüft, ob sich deine Backups wirklich zurückholen lassen: liest 1 % der gespeicherten Daten, holt 50 zufällige Dateien (bis 64 MB) in einen Testordner, vergleicht sie mit dem Speicherziel und prüft die Datenbank-Dumps mit pg_restore. Der Testordner wird danach gelöscht.",
+    rt_hint: "Standard: am 1. jedes Monats um 05:00 Uhr („0 5 1 * *“). Leer lassen schaltet den automatischen Test aus.",
+    rt_now: "Jetzt testen",
     h_rollover: "Speichergrenze",
     h_refresh: "Kennzahlen aktualisieren",
     h_ok: "erfolgreich",
@@ -771,5 +782,27 @@ fn msg(m: &Msg) -> String {
             }
             s
         }
+        Msg::NoDocker => "Für Datenbanken fehlt der Zugang zu Docker. Trage DOCKER_HOST mit der Adresse des Socket-Proxys in compose.yml ein (siehe README).".into(),
+        Msg::DockerFailed { error } => format!(
+            "Docker ist über den Socket-Proxy nicht erreichbar: {error}. Prüfe, ob der Proxy läuft und DOCKER_HOST stimmt."
+        ),
+        Msg::NoDatabases => "Keine Datenbank markiert. Gib dem Postgres-Container das Label rustic.pg.enable=true (siehe README).".into(),
+        Msg::DumpFailed { database, error } => format!(
+            "Der Dump von {database} ist fehlgeschlagen: {error}. Liegt easy-rustic im selben Docker-Netz wie die Datenbank?"
+        ),
+        Msg::RestoreTestPassed { files, dumps } => {
+            let mut s = format!("{files} Dateien zurückgeholt und geprüft");
+            if *dumps > 0 {
+                s.push_str(&format!(", {dumps} Datenbank-Dumps lesbar"));
+            }
+            s
+        }
+        Msg::RestoreTestMismatch { files } => format!(
+            "{files} zurückgeholte Dateien stimmen nicht mit dem Speicherziel überein. Starte das Aufräumen mit Prüfung und sieh in die Details."
+        ),
+        Msg::NothingToTest => "Noch kein Backup, das sich prüfen ließe.".into(),
+        Msg::DumpUnreadable { file, error } => format!(
+            "Der Dump {file} lässt sich nicht lesen: {error}"
+        ),
     }
 }

@@ -16,9 +16,17 @@ pub struct Source {
     pub snapshot_mode: bool,
     /// Folder inside the snapshot, empty for all of it.
     pub subpath: String,
+    /// `folder`, or `postgres` for the dumps of all labelled databases.
+    pub kind: String,
 }
 
+pub const KIND_POSTGRES: &str = "postgres";
+
 impl Source {
+    pub fn is_postgres(&self) -> bool {
+        self.kind == KIND_POSTGRES
+    }
+
     pub fn exclude_list(&self) -> Vec<String> {
         self.excludes
             .lines()
@@ -40,7 +48,7 @@ impl Source {
     }
 }
 
-const COLS: &str = "id, name, path, description, excludes, enabled, snapshot_mode, subpath";
+const COLS: &str = "id, name, path, description, excludes, enabled, snapshot_mode, subpath, kind";
 
 pub async fn all(db: &Db) -> Result<Vec<Source>> {
     Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -68,7 +76,7 @@ pub async fn save(db: &Db, s: &Source) -> Result<i64> {
     if s.id == 0 {
         let id = sqlx::query_scalar(
             "INSERT INTO sources (name, path, description, excludes, enabled, snapshot_mode, \
-             subpath, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+             subpath, kind, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
         )
         .bind(&s.name)
         .bind(&s.path)
@@ -77,6 +85,7 @@ pub async fn save(db: &Db, s: &Source) -> Result<i64> {
         .bind(s.enabled)
         .bind(s.snapshot_mode)
         .bind(&s.subpath)
+        .bind(if s.kind.is_empty() { "folder" } else { &s.kind })
         .bind(now())
         .fetch_one(db)
         .await?;
@@ -109,6 +118,29 @@ pub async fn delete(db: &Db, id: i64) -> Result<()> {
         .bind(id)
         .execute(db)
         .await?;
+    Ok(())
+}
+
+/// Create the source for database dumps once, when Docker access is set up.
+pub async fn ensure_databases(db: &Db, dump_dir: &std::path::Path) -> Result<()> {
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM sources WHERE kind = ?")
+        .bind(KIND_POSTGRES)
+        .fetch_one(db)
+        .await?;
+    if count > 0 {
+        return Ok(());
+    }
+    save(
+        db,
+        &Source {
+            name: crate::i18n::t().src_databases.into(),
+            path: dump_dir.display().to_string(),
+            enabled: true,
+            kind: KIND_POSTGRES.into(),
+            ..Default::default()
+        },
+    )
+    .await?;
     Ok(())
 }
 

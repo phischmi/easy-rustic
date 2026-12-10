@@ -144,6 +144,23 @@
   </form>
 </section>
 
+<section class="card stack" id="restore-test">
+  <div class="card-head"><h2>{{ t.rt_title }}</h2>{% if let Some((text, tone)) = test_last %}<span class="pill tone-{{ tone }}">{{ text }}</span>{% endif %}</div>
+  <p class="muted">{{ t.rt_intro }}</p>
+  <p class="muted small">{{ test_next }}</p>
+  <form class="form" method="post" action="/einstellungen/restore-test">
+    <label class="field">
+      <span>{{ t.set_cron }}</span>
+      <input class="mono" name="cron" value="{{ s.restore_test_schedule }}" placeholder="0 5 1 * *" spellcheck="false">
+    </label>
+    <p class="hint">{{ t.rt_hint }}</p>
+    <div class="form-actions">
+      <button class="primary" type="submit">{{ t.save }}</button>
+      <button class="secondary" type="submit" formaction="/einstellungen/restore-test/jetzt">{{ t.rt_now }}</button>
+    </div>
+  </form>
+</section>
+
 <section class="card stack" id="bandbreite">
   <h2>{{ t.set_bandwidth }}</h2>
   <p class="muted">{{ t.set_bandwidth_intro }}</p>
