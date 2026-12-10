@@ -37,6 +37,7 @@ pub static ASSET_VERSION: std::sync::LazyLock<String> = std::sync::LazyLock::new
     for b in [
         &include_bytes!("../../static/app.css")[..],
         include_bytes!("../../static/app.js"),
+        include_bytes!("../../static/nav.js"),
         include_bytes!("../../static/favicon.svg"),
     ]
     .concat()
@@ -163,6 +164,10 @@ async fn static_file(Path(name): Path<String>) -> Response {
         ),
         "app.js" => (
             include_bytes!("../../static/app.js"),
+            "text/javascript; charset=utf-8",
+        ),
+        "nav.js" => (
+            include_bytes!("../../static/nav.js"),
             "text/javascript; charset=utf-8",
         ),
         "htmx.min.js" => (

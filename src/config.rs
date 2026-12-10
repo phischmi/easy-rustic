@@ -83,6 +83,7 @@ impl Config {
         };
         Some(RusticConfig {
             cache_dir: self.cache_dir.clone(),
+            ssh_key: crate::ssh::key_path(&self.data_dir),
             host: self.snapshot_host.clone(),
             repository: e
                 .repository
@@ -107,6 +108,8 @@ impl Config {
 #[derive(Debug, Clone)]
 pub struct RusticConfig {
     pub cache_dir: PathBuf,
+    /// Private key for SFTP targets.
+    pub ssh_key: PathBuf,
     /// Fixed host name for snapshots; the container's own changes on recreate.
     pub host: String,
     /// May contain credentials (`rest:https://user:pw@host/`).
@@ -309,6 +312,10 @@ mod tests {
         assert_eq!(
             repository_host("rest:https://u:pw@nas:8000/repo"),
             Some("nas:8000".into())
+        );
+        assert_eq!(
+            repository_host("webdav:https://u:p%40w@cloud.example.com/remote.php/dav"),
+            Some("cloud.example.com".into())
         );
         assert_eq!(repository_host("/data/test-repo"), None);
         assert_eq!(

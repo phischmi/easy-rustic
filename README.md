@@ -34,25 +34,40 @@ plurals and word order are up to each language.
 
    ```sh
    mkdir -p secrets
-   docker run --rm -i ghcr.io/phischmi/easy-rustic:0.4 hash-password > secrets/admin_hash
+   docker run --rm -i ghcr.io/phischmi/easy-rustic:0.5 hash-password > secrets/admin_hash
    chmod 600 secrets/*
    ```
 
 2. **compose.yml.** Start from [compose.yml](compose.yml): mounts, domain.
 3. `docker compose up -d`, open the page and sign in.
-4. Under **Settings → Storage target** enter the S3 address, bucket, access key and secret key. Leave
-   the repository password empty: easy-rustic creates a strong one and shows it **once**. Store it in
+4. Under **Settings → Storage target** choose the kind of target and fill in its fields:
+   - **S3 storage** (Infomaniak Swiss Backup, Backblaze B2, Wasabi, Hetzner Object Storage, Cloudflare
+     R2, Scaleway, MinIO …): S3 address, bucket, access key and secret key.
+   - **WebDAV** (Nextcloud, Infomaniak kDrive, Hetzner Storage Box, pCloud …): the address including
+     the folder for the backups, e.g. `https://cloud.example.com/remote.php/dav/files/name/backup`, plus
+     user and password (an app password where the service offers one). The folder is created.
+   - **SFTP** (Hetzner Storage Box, rsync.net, your own server with ssh): server (with `:port` if not
+     22), user and the folder on the server, e.g. `backups/nas`. easy-rustic logs in with its own SSH key,
+     not with a password: the page shows the public key, add it to `~/.ssh/authorized_keys` on the server
+     or where your provider manages SSH keys. The private key stays in `/data/ssh`. The server's key is
+     remembered on first contact; if it changes later, the backup fails until you reset it in the
+     settings (protection against someone posing as your server).
+   - **REST server** ([rest-server](https://github.com/restic/rest-server), e.g. on a second NAS):
+     its address, e.g. `https://nas2.example.com:8000/easy-rustic`, plus user and password if it
+     requires a login. Over the internet use https only.
+
+   Leave the repository password empty: easy-rustic creates a strong one and shows it **once**. Store it in
    your password manager; without it the backups can't be read. For an existing repository enter its
    password instead.
 5. In the overview click **Set up storage target** once. This creates the repository and the bucket if
-   it does not exist yet (the S3 key needs the right to create buckets for that; otherwise create the
+   it does not exist yet (for S3 the key needs the right to create buckets for that; otherwise create the
    bucket at your provider first).
 6. Under **What is backed up?** add your folders, under **Settings** enter your MQTT broker and
    the backup time, then click **Back up now** once.
 
 ## Configuration
 
-The storage target is entered in the UI. Its secret key and the repository password are stored in the
+The storage target is entered in the UI. Its secret key or REST password and the repository password are stored in the
 database under `/data` and never shown again (the generated password is shown once). Whoever can read
 `/data` can therefore read the backups; keep `/data` as protected as the NAS itself.
 
@@ -61,7 +76,7 @@ Docker secret instead. Secrets may also come from a file named in `<NAME>_FILE`.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `RUSTIC_REPOSITORY` | from the UI | repository: `s3:https://host/bucket/path` (as in restic), a local path, `rest:…` or `opendal:…` |
+| `RUSTIC_REPOSITORY` | from the UI | repository: `s3:https://host/bucket/path` (as in restic), `webdav:https://user:pw@host/path`, `sftp://user@host/path`, `rest:…`, a local path or `opendal:…` |
 | `RUSTIC_PASSWORD_FILE` / `RUSTIC_PASSWORD` | from the UI | repository password |
 | `AWS_ACCESS_KEY_ID_FILE` / `AWS_ACCESS_KEY_ID` | from the UI | S3 access key |
 | `AWS_SECRET_ACCESS_KEY_FILE` / `AWS_SECRET_ACCESS_KEY` | from the UI | S3 secret key |
@@ -239,7 +254,7 @@ everything; sources with the same name keep their history.
 easy-rustic needs no domain, no certificate and no access from the internet. The page loads nothing
 from outside (scripts and font are in the image), the login is checked locally, and Home Assistant is
 reached over MQTT in your network. Only the storage target is wherever you put it: an S3 provider, a
-`rest:` server, an S3 server in the LAN or a local path.
+WebDAV service, an SFTP server, a `rest:` server or an S3 server in the LAN.
 
 Without Traefik, drop the `labels` and the `proxy` network from [compose.yml](compose.yml), publish
 the port and set the address you open in the browser:
@@ -265,8 +280,8 @@ reloaded once so the cookie is sent, which saves you a second sign-in.
 
 ## Updates
 
-`compose.yml` pins the image to a minor version (`:0.4`): fixes (0.4.x) arrive with `docker compose pull`,
-a new feature release (0.4) only when you change the tag. Releases and their changes are listed on the
+`compose.yml` pins the image to a minor version (`:0.5`): fixes (0.5.x) arrive with `docker compose pull`,
+a new feature release (0.6) only when you change the tag. Releases and their changes are listed on the
 GitHub releases page and in `CHANGELOG.md`.
 
 ## Emergency restore without easy-rustic
@@ -291,6 +306,32 @@ restic mount ./mnt                                # or browse all snapshots as a
 
 restic runs on Linux, macOS and Windows ([installation](https://restic.readthedocs.io/en/stable/020_installation.html)).
 The rustic command line works the same way (`RUSTIC_REPOSITORY`, `RUSTIC_PASSWORD_FILE`).
+
+restic has no WebDAV backend of its own. For a WebDAV target use rustic with a profile
+(`rustic -P webdav snapshots`, the file `webdav.toml`):
+
+```toml
+[repository]
+repository = "opendal:webdav"
+password = "<repository password>"
+
+[repository.options]
+endpoint = "https://cloud.example.com"
+root = "/remote.php/dav/files/name/backup"
+username = "name"
+password = "<app password>"
+```
+
+or restic through rclone (`restic -r rclone:<remote>:<folder>` with a WebDAV remote in rclone).
+
+restic reads an SFTP target directly. It needs an SSH key the server accepts: easy-rustic's from
+`/data/ssh/id_ed25519` if you still have it, otherwise add a new one on the server.
+
+```sh
+restic -r sftp:user@host:/backups/nas -o sftp.args='-i ~/.ssh/id_ed25519' snapshots
+```
+
+For another port use `sftp://user@host:23//backups/nas`.
 
 A database comes back from its dump. Restore the file, then load it into an **empty** database with
 `pg_restore` of version 18 or newer (the dumps are made by the Postgres 18 client), e.g. with the

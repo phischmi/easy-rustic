@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
   <meta name="htmx-config" content='{"includeIndicatorStyles":false,"allowEval":false}'>
+  <script src="/static/nav.js?v={{ crate::web::ASSET_VERSION.as_str() }}"></script>
   <title>{% block title %}{% endblock %} · {{ layout.app }}</title>
   <link rel="icon" href="/static/favicon.svg?v={{ crate::web::ASSET_VERSION.as_str() }}" type="image/svg+xml">
   <link rel="stylesheet" href="/static/app.css?v={{ crate::web::ASSET_VERSION.as_str() }}">
@@ -16,20 +17,21 @@
 <div class="shell">
   <nav class="sidebar" aria-label="{{ layout.t.nav_main }}">
     <a class="brand" href="/">
-      <span class="brand-mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="rotate(-18 12 12)"><path d="M4.5 10c0-3.5 3.4-6.3 7.5-6.3s7.5 2.8 7.5 6.3z" fill="currentColor"/><path d="M12 3.7c0-1.2.6-2.2 1.8-2.6"/><path d="M6.6 11.6c.3 4.5 2.6 8.1 5.4 10.1 2.8-2 5.1-5.6 5.4-10.1z" fill="currentColor"/></g><path class="knock" d="M10.4 15.2l2 2 3.4-3.8" stroke-width="2.4"/></svg></span>
-      <span>{{ layout.app }}</span>
+      <span class="brand-mark">{% include "_logo.html" %}</span>
+      <span class="nav-label">{{ layout.app }}</span>
     </a>
     <div class="nav-links">
-      <a href="/" {% if layout.nav == "overview" %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>{{ layout.t.nav_overview }}</a>
-      <a href="/quellen" {% if layout.nav == "sources" %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>{{ layout.t.nav_sources }}</a>
-      <a href="/zurueckholen" {% if layout.nav == "restore" %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>{{ layout.t.nav_restore }}</a>
-      <a href="/aufbewahrung" {% if layout.nav == "retention" %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>{{ layout.t.nav_retention }}</a>
-      <a href="/verlauf" {% if layout.nav == "history" %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/></svg>{{ layout.t.nav_history }}</a>
-      <a href="/home-assistant" {% if layout.nav == "ha" %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></svg>Home Assistant</a>
+      <a href="/" title="{{ layout.t.nav_overview }}" {% if layout.nav == "overview" %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span class="nav-label">{{ layout.t.nav_overview }}</span></a>
+      <a href="/quellen" title="{{ layout.t.nav_sources }}" {% if layout.nav == "sources" %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span class="nav-label">{{ layout.t.nav_sources }}</span></a>
+      <a href="/zurueckholen" title="{{ layout.t.nav_restore }}" {% if layout.nav == "restore" %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg><span class="nav-label">{{ layout.t.nav_restore }}</span></a>
+      <a href="/aufbewahrung" title="{{ layout.t.nav_retention }}" {% if layout.nav == "retention" %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="nav-label">{{ layout.t.nav_retention }}</span></a>
+      <a href="/verlauf" title="{{ layout.t.nav_history }}" {% if layout.nav == "history" %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/></svg><span class="nav-label">{{ layout.t.nav_history }}</span></a>
+      <a href="/home-assistant" title="Home Assistant" {% if layout.nav == "ha" %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></svg><span class="nav-label">Home Assistant</span></a>
     </div>
     <div class="sidebar-foot">
       <div class="storage" hx-get="/fragmente/speicher" hx-trigger="every 60s" hx-swap="outerHTML">{% include "_storage_inner.html" %}</div>
-      <a class="nav-settings" href="/einstellungen" {% if layout.nav == "settings" %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>{{ layout.t.nav_settings }}</a>
+      <a class="nav-settings" href="/einstellungen" title="{{ layout.t.nav_settings }}" {% if layout.nav == "settings" %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span class="nav-label">{{ layout.t.nav_settings }}</span></a>
+      <button id="nav-toggle" class="nav-toggle" type="button" aria-expanded="true" data-collapse="{{ layout.t.nav_collapse }}" data-expand="{{ layout.t.nav_expand }}" title="{{ layout.t.nav_collapse }}"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 10l-2 2 2 2"/></svg><span class="nav-label">{{ layout.t.nav_collapse }}</span></button>
     </div>
   </nav>
   <div class="main">
@@ -46,8 +48,8 @@
     </header>
     <main class="content">
       {% block content %}{% endblock %}
-      <footer class="foot muted small">{{ layout.app }} {{ crate::web::VERSION }} · <a href="{{ crate::web::SOURCE_URL }}" rel="noopener">{{ layout.t.source_code }}</a> · AGPL-3.0</footer>
     </main>
+    <footer class="foot muted small">{{ layout.app }} {{ crate::web::VERSION }} · <a href="{{ crate::web::SOURCE_URL }}" rel="noopener">{{ layout.t.source_code }}</a> · AGPL-3.0</footer>
   </div>
 </div>
 </body>

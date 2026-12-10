@@ -20,38 +20,125 @@
   <p class="muted">{{ t.tg_intro }}</p>
   <form class="form" method="post" action="/einstellungen/speicherziel">
     {% if target.repo_env %}<p class="hint">{{ t.tg_repo_env|safe }}</p>{% endif %}
-    <label class="field">
-      <span>{{ t.tg_endpoint }}</span>
-      <input name="endpoint" value="{{ s.storage.endpoint }}" placeholder="{{ t.tg_endpoint_ph }}" autocomplete="off" spellcheck="false">
-    </label>
-    <div class="form-row">
-      <label class="field grow">
-        <span>{{ t.tg_bucket }}</span>
-        <input name="bucket" value="{{ s.storage.bucket }}" autocomplete="off" spellcheck="false">
+    <fieldset class="field">
+      <legend>{{ t.tg_kind }}</legend>
+      <div class="kind-grid">
+        <label class="kind"><input type="radio" name="kind" value="s3" {% if s.storage.kind.as_str() == "s3" %}checked{% endif %}><span><strong>{{ t.tg_kind_s3 }}</strong><span class="hint">{{ t.tg_kind_s3_hint }}</span></span></label>
+        <label class="kind"><input type="radio" name="kind" value="webdav" {% if s.storage.kind.as_str() == "webdav" %}checked{% endif %}><span><strong>{{ t.tg_kind_webdav }}</strong><span class="hint">{{ t.tg_kind_webdav_hint }}</span></span></label>
+        <label class="kind"><input type="radio" name="kind" value="sftp" {% if s.storage.kind.as_str() == "sftp" %}checked{% endif %}><span><strong>{{ t.tg_kind_sftp }}</strong><span class="hint">{{ t.tg_kind_sftp_hint }}</span></span></label>
+        <label class="kind"><input type="radio" name="kind" value="rest" {% if s.storage.kind.as_str() == "rest" %}checked{% endif %}><span><strong>{{ t.tg_kind_rest }}</strong><span class="hint">{{ t.tg_kind_rest_hint }}</span></span></label>
+      </div>
+    </fieldset>
+    <div class="tg-fields tg-s3">
+      <label class="field">
+        <span>{{ t.tg_endpoint }}</span>
+        <input name="endpoint" value="{{ s.storage.endpoint }}" placeholder="{{ t.tg_endpoint_ph }}" autocomplete="off" spellcheck="false">
       </label>
-      <label class="field grow">
-        <span>{{ t.tg_path }}</span>
-        <input name="path" value="{% if s.storage.endpoint.is_empty() %}easy-rustic{% else %}{{ s.storage.path }}{% endif %}" autocomplete="off" spellcheck="false">
-      </label>
+      <div class="form-row">
+        <label class="field grow">
+          <span>{{ t.tg_bucket }}</span>
+          <input name="bucket" value="{{ s.storage.bucket }}" autocomplete="off" spellcheck="false">
+        </label>
+        <label class="field grow">
+          <span>{{ t.tg_path }}</span>
+          <input name="path" value="{% if s.storage.endpoint.is_empty() %}easy-rustic{% else %}{{ s.storage.path }}{% endif %}" autocomplete="off" spellcheck="false">
+        </label>
+      </div>
+      <p class="hint">{{ t.tg_bucket_hint }}</p>
+      <div class="form-row">
+        <label class="field grow">
+          <span>{{ t.tg_access_key }}</span>
+          {% if target.key_env %}
+          <input disabled placeholder="{{ t.set_pw_set }} (AWS_ACCESS_KEY_ID)">
+          {% else %}
+          <input name="access_key_id" value="{% if let Some(k) = s.storage.access_key_id %}{{ k }}{% endif %}" autocomplete="off" spellcheck="false">
+          {% endif %}
+        </label>
+        <label class="field grow">
+          <span>{{ t.tg_secret_key }}</span>
+          {% if target.secret_env %}
+          <input type="password" disabled placeholder="{{ t.set_pw_set }} (AWS_SECRET_ACCESS_KEY)">
+          {% else %}
+          <input type="password" name="secret_access_key" autocomplete="new-password" placeholder="{% if target.secret_set %}{{ t.set_pw_keep }}{% endif %}">
+          {% endif %}
+        </label>
+      </div>
+      <details class="tech">
+        <summary>{{ t.set_advanced }}</summary>
+        <label class="field">
+          <span>{{ t.tg_region }}</span>
+          <input name="region" value="{{ s.storage.region }}" autocomplete="off" spellcheck="false">
+          <span class="hint">{{ t.tg_region_hint }}</span>
+        </label>
+      </details>
     </div>
-    <p class="hint">{{ t.tg_bucket_hint }}</p>
-    <div class="form-row">
-      <label class="field grow">
-        <span>{{ t.tg_access_key }}</span>
-        {% if target.key_env %}
-        <input disabled placeholder="{{ t.set_pw_set }} (AWS_ACCESS_KEY_ID)">
-        {% else %}
-        <input name="access_key_id" value="{% if let Some(k) = s.storage.access_key_id %}{{ k }}{% endif %}" autocomplete="off" spellcheck="false">
-        {% endif %}
+    <div class="tg-fields tg-webdav">
+      <label class="field">
+        <span>{{ t.tg_webdav_url }}</span>
+        <input name="webdav_url" value="{{ s.storage.webdav_url }}" placeholder="{{ t.tg_webdav_ph }}" autocomplete="off" spellcheck="false">
+        <span class="hint">{{ t.tg_webdav_hint }}</span>
       </label>
-      <label class="field grow">
-        <span>{{ t.tg_secret_key }}</span>
-        {% if target.secret_env %}
-        <input type="password" disabled placeholder="{{ t.set_pw_set }} (AWS_SECRET_ACCESS_KEY)">
-        {% else %}
-        <input type="password" name="secret_access_key" autocomplete="new-password" placeholder="{% if target.secret_set %}{{ t.set_pw_keep }}{% endif %}">
-        {% endif %}
+      <div class="form-row">
+        <label class="field grow">
+          <span>{{ t.tg_rest_user }}</span>
+          <input name="webdav_user" value="{{ s.storage.webdav_user }}" autocomplete="off" spellcheck="false">
+        </label>
+        <label class="field grow">
+          <span>{{ t.tg_rest_password }}</span>
+          <input type="password" name="webdav_password" autocomplete="new-password" placeholder="{% if target.webdav_password_set %}{{ t.set_pw_keep }}{% endif %}">
+        </label>
+      </div>
+      <p class="hint">{{ t.tg_webdav_auth_hint }}</p>
+    </div>
+    <div class="tg-fields tg-sftp">
+      <div class="form-row">
+        <label class="field grow">
+          <span>{{ t.tg_sftp_host }}</span>
+          <input name="sftp_host" value="{{ s.storage.sftp_host }}" placeholder="{{ t.tg_sftp_host_ph }}" autocomplete="off" spellcheck="false">
+        </label>
+        <label class="field grow">
+          <span>{{ t.tg_rest_user }}</span>
+          <input name="sftp_user" value="{{ s.storage.sftp_user }}" autocomplete="off" spellcheck="false">
+        </label>
+      </div>
+      <label class="field">
+        <span>{{ t.tg_sftp_path }}</span>
+        <input name="sftp_path" value="{{ s.storage.sftp_path }}" placeholder="{{ t.tg_sftp_path_ph }}" autocomplete="off" spellcheck="false">
+        <span class="hint">{{ t.tg_sftp_path_hint }}</span>
       </label>
+      <div class="field">
+        <span>{{ t.tg_sftp_key }}</span>
+        {% match ssh_key %}
+        {% when Ok with (key) %}
+        <pre class="secret-value small" id="ssh-key">{{ key }}</pre>
+        <div><button class="secondary" type="button" data-copy="ssh-key" data-copied="{{ t.copied }}">{{ t.tg_copy }}</button></div>
+        <span class="hint">{{ t.tg_sftp_key_hint|safe }}</span>
+        {% when Err with (e) %}
+        <p class="alert small">{{ (t.tg_sftp_key_error)(e) }}</p>
+        {% endmatch %}
+      </div>
+      <div class="form-actions">
+        <span class="hint grow">{{ t.tg_sftp_hostkey }}</span>
+        {% if !s.storage.sftp_host.is_empty() %}<button class="secondary" type="submit" formaction="/einstellungen/server-schluessel">{{ t.tg_sftp_forget }}</button>{% endif %}
+      </div>
+    </div>
+    <div class="tg-fields tg-rest">
+      <label class="field">
+        <span>{{ t.tg_rest_url }}</span>
+        <input name="rest_url" value="{{ s.storage.rest_url }}" placeholder="{{ t.tg_rest_ph }}" autocomplete="off" spellcheck="false">
+        <span class="hint">{{ t.tg_rest_hint }}</span>
+      </label>
+      <div class="form-row">
+        <label class="field grow">
+          <span>{{ t.tg_rest_user }}</span>
+          <input name="rest_user" value="{{ s.storage.rest_user }}" autocomplete="off" spellcheck="false">
+        </label>
+        <label class="field grow">
+          <span>{{ t.tg_rest_password }}</span>
+          <input type="password" name="rest_password" autocomplete="new-password" placeholder="{% if target.rest_password_set %}{{ t.set_pw_keep }}{% endif %}">
+        </label>
+      </div>
+      <p class="hint">{{ t.tg_rest_auth_hint }}</p>
     </div>
     <label class="field">
       <span>{{ t.tg_password }}</span>
@@ -62,14 +149,6 @@
       {% endif %}
       <span class="hint">{{ t.tg_pw_hint }}</span>
     </label>
-    <details class="tech">
-      <summary>{{ t.set_advanced }}</summary>
-      <label class="field">
-        <span>{{ t.tg_region }}</span>
-        <input name="region" value="{{ s.storage.region }}" autocomplete="off" spellcheck="false">
-        <span class="hint">{{ t.tg_region_hint }}</span>
-      </label>
-    </details>
     <div class="form-actions"><button class="primary" type="submit">{{ t.save }}</button></div>
   </form>
 </section>

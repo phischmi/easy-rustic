@@ -115,11 +115,50 @@ impl Default for MqttSettings {
     }
 }
 
-/// The S3 storage target entered in the UI. Keys and password are stored in
-/// the database (see README) and never shown; the environment wins.
+/// Kind of storage target entered in the UI.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TargetKind {
+    /// WebDAV, e.g. Nextcloud, kDrive or a Hetzner Storage Box.
+    Webdav,
+    /// restic's rest-server, e.g. on a second NAS.
+    Rest,
+    /// SFTP with easy-rustic's own SSH key, e.g. a Hetzner Storage Box.
+    Sftp,
+    /// Last, as it is also what an unknown stored kind becomes.
+    #[default]
+    #[serde(other)]
+    S3,
+}
+
+impl TargetKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::S3 => "s3",
+            Self::Webdav => "webdav",
+            Self::Rest => "rest",
+            Self::Sftp => "sftp",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "s3" => Some(Self::S3),
+            "webdav" => Some(Self::Webdav),
+            "rest" => Some(Self::Rest),
+            "sftp" => Some(Self::Sftp),
+            _ => None,
+        }
+    }
+}
+
+/// The storage target entered in the UI. Keys and passwords are stored in
+/// the database (see README) and never shown; the environment wins. The
+/// fields of the kinds not chosen are kept, so switching back restores them.
 #[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct StorageSettings {
+    pub kind: TargetKind,
     /// `https://host[:port]`
     pub endpoint: String,
     pub bucket: String,
@@ -128,6 +167,19 @@ pub struct StorageSettings {
     pub region: String,
     pub access_key_id: Option<String>,
     pub secret_access_key: Option<String>,
+    /// `https://host[:port]/path` without credentials.
+    pub webdav_url: String,
+    pub webdav_user: String,
+    pub webdav_password: Option<String>,
+    /// `http(s)://host[:port]/path` without credentials.
+    pub rest_url: String,
+    pub rest_user: String,
+    pub rest_password: Option<String>,
+    /// `host` or `host:port`.
+    pub sftp_host: String,
+    pub sftp_user: String,
+    /// Absolute folder on the server.
+    pub sftp_path: String,
     pub password: Option<String>,
 }
 
@@ -135,30 +187,96 @@ impl std::fmt::Debug for StorageSettings {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let set = |v: &Option<String>| v.as_ref().map(|_| "***");
         f.debug_struct("StorageSettings")
+            .field("kind", &self.kind)
             .field("endpoint", &self.endpoint)
             .field("bucket", &self.bucket)
             .field("path", &self.path)
             .field("region", &self.region)
             .field("access_key_id", &self.access_key_id)
             .field("secret_access_key", &set(&self.secret_access_key))
+            .field("webdav_url", &self.webdav_url)
+            .field("webdav_user", &self.webdav_user)
+            .field("webdav_password", &set(&self.webdav_password))
+            .field("rest_url", &self.rest_url)
+            .field("rest_user", &self.rest_user)
+            .field("rest_password", &set(&self.rest_password))
+            .field("sftp_host", &self.sftp_host)
+            .field("sftp_user", &self.sftp_user)
+            .field("sftp_path", &self.sftp_path)
             .field("password", &set(&self.password))
             .finish()
     }
 }
 
 impl StorageSettings {
-    /// The restic-style address, once endpoint and bucket are known.
+    /// The restic-style address of the chosen kind, once it is complete.
+    /// For a REST server it carries the credentials.
     pub fn repository(&self) -> Option<String> {
-        if self.endpoint.is_empty() || self.bucket.is_empty() {
-            return None;
+        match self.kind {
+            TargetKind::S3 => {
+                if self.endpoint.is_empty() || self.bucket.is_empty() {
+                    return None;
+                }
+                let path = self.path.trim_matches('/');
+                Some(if path.is_empty() {
+                    format!("s3:{}/{}", self.endpoint, self.bucket)
+                } else {
+                    format!("s3:{}/{}/{path}", self.endpoint, self.bucket)
+                })
+            }
+            TargetKind::Webdav => with_login(
+                "webdav",
+                &self.webdav_url,
+                &self.webdav_user,
+                self.webdav_password.as_deref(),
+            ),
+            TargetKind::Sftp => {
+                if self.sftp_host.is_empty() || self.sftp_user.is_empty() {
+                    return None;
+                }
+                Some(format!(
+                    "sftp://{}@{}/{}",
+                    url_encode(&self.sftp_user),
+                    self.sftp_host,
+                    self.sftp_path.trim_matches('/')
+                ))
+            }
+            TargetKind::Rest => with_login(
+                "rest",
+                &self.rest_url,
+                &self.rest_user,
+                self.rest_password.as_deref(),
+            ),
         }
-        let path = self.path.trim_matches('/');
-        Some(if path.is_empty() {
-            format!("s3:{}/{}", self.endpoint, self.bucket)
-        } else {
-            format!("s3:{}/{}/{path}", self.endpoint, self.bucket)
-        })
     }
+}
+
+/// `prefix:scheme://user:password@host/path`, the login percent-encoded.
+fn with_login(prefix: &str, url: &str, user: &str, password: Option<&str>) -> Option<String> {
+    let (scheme, rest) = url.split_once("://")?;
+    let user = user.trim();
+    Some(if user.is_empty() {
+        format!("{prefix}:{scheme}://{rest}")
+    } else {
+        let pw = password.unwrap_or("");
+        format!(
+            "{prefix}:{scheme}://{}:{}@{rest}",
+            url_encode(user),
+            url_encode(pw)
+        )
+    })
+}
+
+/// Percent-encoding for the user-info part of a URL.
+fn url_encode(s: &str) -> String {
+    s.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                (b as char).to_string()
+            }
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
 }
 
 impl MqttSettings {
@@ -256,5 +374,69 @@ impl SettingsStore {
 
     pub fn mqtt_password_from_env(&self) -> bool {
         self.env_mqtt_password.is_some()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn repository_of_each_kind() {
+        let mut s = StorageSettings {
+            endpoint: "https://s3.example.com".into(),
+            bucket: "b".into(),
+            path: "x".into(),
+            webdav_url: "https://dav.example.com/remote.php/dav/files/u/backup".into(),
+            webdav_user: "u".into(),
+            webdav_password: Some("app pw".into()),
+            rest_url: "https://nas:8000/repo".into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            s.repository().as_deref(),
+            Some("s3:https://s3.example.com/b/x")
+        );
+        s.kind = TargetKind::Webdav;
+        assert_eq!(
+            s.repository().as_deref(),
+            Some("webdav:https://u:app%20pw@dav.example.com/remote.php/dav/files/u/backup")
+        );
+        s.kind = TargetKind::Sftp;
+        assert_eq!(s.repository(), None);
+        s.sftp_host = "u1.example.de:23".into();
+        s.sftp_user = "u1".into();
+        s.sftp_path = "/backups/nas/".into();
+        assert_eq!(
+            s.repository().as_deref(),
+            Some("sftp://u1@u1.example.de:23/backups/nas")
+        );
+        s.kind = TargetKind::Rest;
+        assert_eq!(
+            s.repository().as_deref(),
+            Some("rest:https://nas:8000/repo")
+        );
+        s.rest_user = "nas".into();
+        s.rest_password = Some("p@ss:w/rd".into());
+        assert_eq!(
+            s.repository().as_deref(),
+            Some("rest:https://nas:p%40ss%3Aw%2Frd@nas:8000/repo")
+        );
+    }
+
+    #[test]
+    fn unknown_kind_reads_as_s3() {
+        let s: StorageSettings =
+            serde_json::from_str(r#"{"kind":"local","endpoint":"https://h","bucket":"bb"}"#)
+                .unwrap();
+        assert_eq!(s.kind, TargetKind::S3);
+    }
+
+    #[test]
+    fn old_settings_stay_s3() {
+        let s: StorageSettings =
+            serde_json::from_str(r#"{"endpoint":"https://h","bucket":"bb"}"#).unwrap();
+        assert_eq!(s.kind, TargetKind::S3);
+        assert_eq!(s.repository().as_deref(), Some("s3:https://h/bb"));
     }
 }

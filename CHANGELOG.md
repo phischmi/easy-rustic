@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.5.0 (more storage targets)
+
+- New storage targets besides S3, chosen in the settings:
+  - **WebDAV** (Nextcloud, Infomaniak kDrive, Hetzner Storage Box, pCloud …).
+  - **SFTP** (Hetzner Storage Box, rsync.net, own server). easy-rustic creates its own SSH key and shows
+    the public part to add on the server. The server's key is remembered on first contact; if it
+    changes, backups stop until it is reset in the settings. The image contains the ssh client.
+  - **REST server** (restic's rest-server, e.g. on a second NAS).
+
+  The fields of the other kinds are kept, so switching back restores them. The S3 card names some
+  providers it covers. The README describes an emergency restore for each kind.
+- The sidebar can be collapsed to its icons; the choice stays in the browser. It stays in place while
+  the page scrolls.
+- The footer with version and source link sits centred at the bottom of every page, the login included.
+  The overview is more compact and fits a laptop screen without scrolling.
+- The logo has no tile any more and follows the theme: a two-tone acorn in the theme's green with a soft
+  shadow, the check in the page colour. The favicon follows the system theme.
+- The example compose.yml no longer sets a user name for the greeting, and pins the image to `:0.5`.
+  Change the tag in your own compose.yml to get this release.
+
 ## 0.4.1
 
 - New logo: an acorn with a check, stored away for winter. Favicon, sidebar and login page; the

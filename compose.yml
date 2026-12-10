@@ -3,14 +3,14 @@
 # (./secrets, chmod 600). Adjust paths, domain and networks.
 services:
   easy-rustic:
-    image: ghcr.io/phischmi/easy-rustic:0.4
+    image: ghcr.io/phischmi/easy-rustic:0.5
     restart: unless-stopped
     environment:
       EASY_RUSTIC_ADMIN_PASSWORD_HASH_FILE: /run/secrets/admin_hash
       EASY_RUSTIC_STORAGE_QUOTA_GB: "500"
       EASY_RUSTIC_TARGET_NAME: Infomaniak Swiss Backup
       EASY_RUSTIC_PUBLIC_URL: https://backup.example.com   # link from Home Assistant to this UI
-      EASY_RUSTIC_USER_NAME: Philipp
+      # EASY_RUSTIC_USER_NAME: Alex          # optional: name in the greeting
       TZ: Europe/Zurich
       DOCKER_HOST: tcp://socket-proxy:2375   # databases (Postgres dumps), see README
     secrets: [admin_hash]
