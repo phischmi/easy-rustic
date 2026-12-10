@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1
+
+- New logo: an acorn with a check, stored away for winter. Favicon, sidebar and login page; the
+  favicon's URL now changes with its content, so browsers pick up the new one.
+
 ## 0.4.0 (M4: databases and restore tests)
 
 - Postgres databases are backed up with `pg_dump`: with `DOCKER_HOST` pointing to a read-only socket

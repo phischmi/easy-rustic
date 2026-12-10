@@ -85,6 +85,8 @@ input[type="password"] {
 }
 .brand { display: flex; align-items: center; gap: 10px; padding: 0 12px 24px; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; text-decoration: none; }
 .brand-mark { width: 32px; height: 32px; border-radius: 9px; background: var(--accent); color: var(--on-accent); display: flex; align-items: center; justify-content: center; }
+.brand-mark .knock { stroke: var(--accent); }
+.brand-mark-l { width: 56px; height: 56px; border-radius: 14px; }
 .nav-links { display: flex; flex-direction: column; gap: 4px; }
 .nav-links a {
   display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px;

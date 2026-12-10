@@ -5,12 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <title>{{ t.login_title }} · {{ crate::config::APP }}</title>
-  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/static/favicon.svg?v={{ crate::web::ASSET_VERSION.as_str() }}" type="image/svg+xml">
   <link rel="stylesheet" href="/static/app.css?v={{ crate::web::ASSET_VERSION.as_str() }}">
 </head>
 <body>
 <main class="login">
   <div class="card">
+    <span class="brand-mark brand-mark-l"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="rotate(-18 12 12)"><path d="M4.5 10c0-3.5 3.4-6.3 7.5-6.3s7.5 2.8 7.5 6.3z" fill="currentColor"/><path d="M12 3.7c0-1.2.6-2.2 1.8-2.6"/><path d="M6.6 11.6c.3 4.5 2.6 8.1 5.4 10.1 2.8-2 5.1-5.6 5.4-10.1z" fill="currentColor"/></g><path class="knock" d="M10.4 15.2l2 2 3.4-3.8" stroke-width="2.4"/></svg></span>
     <h1>{{ crate::config::APP }}</h1>
     <p class="muted">{{ t.login_intro }}</p>
     {% if let Some(err) = error %}<div class="alert" role="alert">{{ err }}</div>{% endif %}
