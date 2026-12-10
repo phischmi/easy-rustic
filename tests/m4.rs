@@ -190,7 +190,14 @@ async fn postgres_dump_restores_into_an_empty_database() {
         .arg(&file)
         .output()
         .unwrap();
-    assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+    // A newer pg_restore sets `transaction_timeout`, which servers before 17
+    // don't know; that one error is harmless (see README).
+    let err = String::from_utf8_lossy(&r.stderr);
+    let real: Vec<&str> = err
+        .lines()
+        .filter(|l| l.contains("error") && !l.contains("transaction_timeout"))
+        .collect();
+    assert!(real.is_empty(), "{err}");
     assert_eq!(
         psql(&host, "app_restored", "SELECT count(*) FROM notes"),
         "3"

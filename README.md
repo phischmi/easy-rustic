@@ -302,6 +302,10 @@ docker run --rm -it --network <db-network> -v ./restore/data/dumps:/dumps postgr
   pg_restore -h <db-container> -U <user> -d <empty-database> --no-owner /dumps/<container>-<db>.dump
 ```
 
+With a server older than 17 (Immich uses 14), `pg_restore` reports
+`unrecognized configuration parameter "transaction_timeout"` and "errors ignored on restore: 1". That
+setting only exists in newer versions; the data is restored completely.
+
 For Immich, follow its own [restore guide](https://immich.app/docs/administration/backup-and-restore)
 and use the dump from `/data/dumps` instead of Immich's own backup file.
 
