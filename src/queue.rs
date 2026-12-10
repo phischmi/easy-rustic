@@ -55,6 +55,8 @@ pub struct Queue {
 struct Inner {
     db: Db,
     engine: Arc<dyn BackupEngine>,
+    /// The second target; configured only while the copy is switched on.
+    copy: Arc<dyn BackupEngine>,
     live: watch::Sender<Live>,
     wake: Notify,
     repo: RwLock<RepoState>,
@@ -124,6 +126,7 @@ impl Queue {
             inner: Arc::new(Inner {
                 db,
                 engine,
+                copy: Arc::new(crate::engine::RusticEngine::new(None)),
                 live: watch::Sender::new(Live::default()),
                 wake: Notify::new(),
                 repo: RwLock::new(RepoState::Unknown),
@@ -132,6 +135,26 @@ impl Queue {
                 dumps,
             }),
         }
+    }
+
+    /// Sets the engine of the second target; call before cloning the queue.
+    pub fn with_copy(mut self, copy: Arc<dyn BackupEngine>) -> Self {
+        Arc::get_mut(&mut self.inner)
+            .expect("with_copy before the queue is shared")
+            .copy = copy;
+        self
+    }
+
+    pub fn copy_engine(&self) -> Arc<dyn BackupEngine> {
+        self.inner.copy.clone()
+    }
+
+    /// Queue a copy to the second target, if one is set up.
+    pub async fn copy(&self) -> Result<bool> {
+        if self.inner.copy.config().is_none() {
+            return Ok(false);
+        }
+        self.enqueue(jobs::KIND_COPY, "second copy").await
     }
 
     pub fn docker(&self) -> Option<crate::pg::Docker> {
@@ -350,10 +373,25 @@ impl Queue {
                         jobs::enqueue(&self.inner.db, jobs::KIND_ROLLOVER, None, "storage limit")
                             .await;
                 }
+                if let Err(e) = self.copy().await {
+                    tracing::error!(error = ?e, "queueing second copy");
+                }
                 Ok(o)
             }
             jobs::KIND_RESTORE => self.restore_job(job).await,
-            jobs::KIND_CLEANUP => self.cleanup_job().await,
+            jobs::KIND_CLEANUP => {
+                let o = self.cleanup_job().await?;
+                if self.inner.copy.config().is_some()
+                    && let Err(e) = self
+                        .enqueue(jobs::KIND_COPY_CLEANUP, "second copy cleanup")
+                        .await
+                {
+                    tracing::error!(error = ?e, "queueing cleanup of the second copy");
+                }
+                Ok(o)
+            }
+            jobs::KIND_COPY => self.copy_job().await.map_err(at_copy),
+            jobs::KIND_COPY_CLEANUP => self.copy_cleanup_job().await.map_err(at_copy),
             jobs::KIND_ROLLOVER => self.rollover(job.id).await,
             jobs::KIND_INIT => {
                 self.inner.engine.init().await?;
@@ -573,6 +611,60 @@ impl Queue {
         })
     }
 
+    /// Copies the snapshots the second target lacks.
+    async fn copy_job(&self) -> Result<Outcome, Failure> {
+        let Some(dest) = self.inner.copy.config() else {
+            return Ok(Outcome {
+                result: Some(Msg::CopyOff.store()),
+                ..Default::default()
+            });
+        };
+        let sum = self.inner.engine.copy_to(&dest).await?;
+        tracing::info!(
+            copied = sum.copied,
+            total = sum.snapshots,
+            "second copy done"
+        );
+        Ok(Outcome {
+            result: Some(
+                Msg::Copied {
+                    copied: sum.copied,
+                    snapshots: sum.snapshots,
+                    created: sum.created,
+                }
+                .store(),
+            ),
+            ..Default::default()
+        })
+    }
+
+    /// Retention at the second target: forget and prune, like the main one.
+    async fn copy_cleanup_job(&self) -> Result<Outcome, Failure> {
+        let copy = &self.inner.copy;
+        if copy.config().is_none() {
+            return Ok(Outcome {
+                result: Some(Msg::CopyOff.store()),
+                ..Default::default()
+            });
+        }
+        let keep = self.settings().await.retention;
+        let gone = copy.forget_plan(keep).await?;
+        if !gone.is_empty() {
+            copy.delete_snapshots(&gone).await?;
+        }
+        let freed = copy.prune().await?;
+        Ok(Outcome {
+            result: Some(
+                Msg::Cleaned {
+                    removed: gone.len(),
+                    freed,
+                }
+                .store(),
+            ),
+            ..Default::default()
+        })
+    }
+
     /// Retention: forget, prune, check.
     async fn cleanup_job(&self) -> Result<Outcome, Failure> {
         let keep = self.settings().await.retention;
@@ -703,6 +795,18 @@ impl Queue {
             oldest,
         )
         .await
+    }
+}
+
+/// An engine error at the second target is reported as such, so it is not
+/// mistaken for a problem with the main one.
+fn at_copy(f: Failure) -> Failure {
+    match f.msg {
+        Msg::Engine { kind } => Failure {
+            msg: Msg::CopyEngine { kind },
+            stderr: f.stderr,
+        },
+        _ => f,
     }
 }
 

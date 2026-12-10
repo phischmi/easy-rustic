@@ -29,8 +29,8 @@ use rustic_core::{
 };
 
 use super::{
-    BackupEngine, BackupSource, BackupSummary, EngineError, Entry, ErrorKind, Progress, ProgressTx,
-    RepoState, RepoStats, RestoreSummary, Retention, Snapshot, s3,
+    BackupEngine, BackupSource, BackupSummary, CopySummary, EngineError, Entry, ErrorKind,
+    Progress, ProgressTx, RepoState, RepoStats, RestoreSummary, Retention, Snapshot, s3,
 };
 use crate::config::RusticConfig;
 
@@ -65,6 +65,46 @@ impl RusticEngine {
 
     pub fn configure(&self, cfg: Option<RusticConfig>) {
         *self.cfg.write().unwrap() = cfg;
+    }
+
+    async fn copy_once(&self, dest: RusticConfig) -> Res<CopySummary> {
+        self.blocking("copy", None, move |cfg| {
+            let src = opened(&cfg, NoProgressBars)?
+                .to_indexed()
+                .map_err(rustic_err)?;
+            let target = repository(&dest, NoProgressBars)?;
+            let created = target.config_id().map_err(rustic_err)?.is_none();
+            let target = if created {
+                // Same chunker and compression as the source, new id: the
+                // cache is kept per repository id.
+                let mut config = src.config().clone();
+                config.id = rustic_core::Id::random().into();
+                target
+                    .init_with_config(&credentials(&dest), &KeyOptions::default(), config)
+                    .map_err(rustic_err)?
+            } else {
+                target.open(&credentials(&dest)).map_err(rustic_err)?
+            };
+            let target = target.to_indexed_ids().map_err(rustic_err)?;
+            let snaps = src.get_all_snapshots().map_err(rustic_err)?;
+            let missing: Vec<_> = target
+                .relevant_copy_snapshots(|_| true, &snaps)
+                .map_err(rustic_err)?
+                .into_iter()
+                .filter(|c| c.relevant)
+                .map(|c| c.sn)
+                .collect();
+            if !missing.is_empty() {
+                src.copy(&target, &missing).map_err(rustic_err)?;
+            }
+            let total = target.get_all_snapshots().map_err(rustic_err)?.len();
+            Ok(CopySummary {
+                copied: missing.len(),
+                snapshots: total,
+                created,
+            })
+        })
+        .await
     }
 
     fn cfg(&self) -> Res<RusticConfig> {
@@ -524,6 +564,23 @@ impl BackupEngine for RusticEngine {
             })
             .await?;
         Ok(ids)
+    }
+
+    fn config(&self) -> Option<RusticConfig> {
+        self.cfg.read().unwrap().clone()
+    }
+
+    async fn copy_to(&self, dest: &RusticConfig) -> Result<CopySummary> {
+        match self.copy_once(dest.clone()).await {
+            // A new S3 bucket: create it, as for the main target.
+            Err(e)
+                if e.kind == ErrorKind::RepoMissing && s3::parts(&dest.repository.0).is_some() =>
+            {
+                s3::create_bucket(dest).await?;
+                Ok(self.copy_once(dest.clone()).await?)
+            }
+            r => Ok(r?),
+        }
     }
 
     async fn delete_snapshots(&self, ids: &[String]) -> Result<()> {

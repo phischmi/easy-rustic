@@ -50,6 +50,8 @@ async fn page(State(s): State<AppState>, theme: Theme) -> AppResult<Response> {
                 jobs::KIND_CLEANUP => t.h_cleanup.into(),
                 jobs::KIND_ROLLOVER => t.h_rollover.into(),
                 jobs::KIND_RESTORE_TEST => t.h_restore_test.into(),
+                jobs::KIND_COPY => t.h_copy.into(),
+                jobs::KIND_COPY_CLEANUP => t.h_copy_cleanup.into(),
                 _ => t.h_refresh.into(),
             };
             let (result, tone) = match (j.status.as_str(), &j.result) {

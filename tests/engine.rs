@@ -298,3 +298,57 @@ async fn queue_runs_jobs_one_after_another() {
     assert!(matches!(q.repo_state(), RepoState::Ready));
     shutdown.cancel();
 }
+
+/// The second copy: creates the target repository on first use, copies only
+/// what is missing, and the copy restores like the original.
+#[tokio::test]
+async fn copy_to_second_target() {
+    let tmp = tempfile::tempdir().unwrap();
+    let src = tmp.path().join("src");
+    std::fs::create_dir_all(&src).unwrap();
+    std::fs::write(src.join("a.txt"), "hallo").unwrap();
+    let cache = tmp.path().join("cache");
+    let repo = tmp.path().join("repo").display().to_string();
+    let copy = tmp.path().join("copy").display().to_string();
+    let cfg = common::rustic_config(&repo, "test-password", &cache);
+    let dest = common::rustic_config(&copy, "test-password", &cache);
+    let engine = RusticEngine::new(Some(cfg));
+    engine.init().await.unwrap();
+    let (tx, _rx) = tokio::sync::watch::channel(None);
+    let src_cfg = BackupSource {
+        path: src.clone(),
+        as_path: None,
+        excludes: vec![],
+    };
+    engine.backup(&src_cfg, &tx).await.unwrap();
+
+    let first = engine.copy_to(&dest).await.unwrap();
+    assert!(first.created);
+    assert_eq!((first.copied, first.snapshots), (1, 1));
+
+    std::fs::write(src.join("b.txt"), "neu").unwrap();
+    engine.backup(&src_cfg, &tx).await.unwrap();
+    let second = engine.copy_to(&dest).await.unwrap();
+    assert!(!second.created);
+    assert_eq!((second.copied, second.snapshots), (1, 2));
+    let again = engine.copy_to(&dest).await.unwrap();
+    assert_eq!((again.copied, again.snapshots), (0, 2));
+
+    let copy_engine = RusticEngine::new(Some(dest.clone()));
+    assert!(matches!(copy_engine.status().await, RepoState::Ready));
+    let snaps = copy_engine.snapshots().await.unwrap();
+    let newest = snaps.iter().max_by_key(|s| s.time).unwrap();
+    let out = tmp.path().join("out");
+    copy_engine
+        .restore(
+            &newest.id,
+            &[src.join("b.txt").display().to_string()],
+            &out,
+            &tx,
+        )
+        .await
+        .unwrap();
+    let restored = out.join(src.join("b.txt").strip_prefix("/").unwrap());
+    assert_eq!(std::fs::read_to_string(restored).unwrap(), "neu");
+    restic_reads(&dest, &tmp.path().join("restic-out"));
+}

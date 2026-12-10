@@ -4,6 +4,9 @@
 
 - The acorn in the logo is larger, shaded in two tones and casts a soft shadow. Sidebar and login page use
   the favicon itself, so the logo looks the same in light and dark mode.
+- Second copy: after every backup the new states are copied to a second target (S3, local folder or
+  REST server), whose repository is created on first use with the same chunker settings. Same
+  password and retention as the main target; a failed copy shows in the overview.
 - New storage targets besides S3: a local folder (e.g. a USB disk on the NAS) and a REST server
   (restic's rest-server, e.g. on a second NAS). Chosen in the settings; the fields of the other kinds
   are kept, so switching back restores them.

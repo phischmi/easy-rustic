@@ -58,6 +58,17 @@ impl Entry {
     }
 }
 
+/// Result of copying snapshots to the second target.
+#[derive(Debug, Clone, Default)]
+pub struct CopySummary {
+    /// Snapshots copied in this run.
+    pub copied: usize,
+    /// Snapshots at the second target afterwards.
+    pub snapshots: usize,
+    /// The second target's repository was created in this run.
+    pub created: bool,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct RestoreSummary {
     pub files: u64,

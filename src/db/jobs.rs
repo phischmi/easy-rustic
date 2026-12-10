@@ -14,6 +14,10 @@ pub const KIND_CLEANUP: &str = "cleanup";
 pub const KIND_ROLLOVER: &str = "rollover";
 /// Read a sample of the data back and check the database dumps.
 pub const KIND_RESTORE_TEST: &str = "restore_test";
+/// Copy new snapshots to the second target, after backups.
+pub const KIND_COPY: &str = "copy";
+/// Retention at the second target, after the cleanup of the main one.
+pub const KIND_COPY_CLEANUP: &str = "copy_cleanup";
 
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct Job {

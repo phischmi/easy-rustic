@@ -17,7 +17,8 @@ use async_trait::async_trait;
 pub use error::{EngineError, ErrorKind};
 pub use rustic::RusticEngine;
 pub use types::{
-    BackupSummary, Entry, Progress, RepoStats, RestoreSummary, Retention, Snapshot, protected_bytes,
+    BackupSummary, CopySummary, Entry, Progress, RepoStats, RestoreSummary, Retention, Snapshot,
+    protected_bytes,
 };
 
 /// Shown in Home Assistant as the device model.
@@ -86,6 +87,16 @@ pub trait BackupEngine: Send + Sync {
     async fn check(&self) -> Result<()>;
     /// Check that also reads about `percent` % of the stored data.
     async fn check_data(&self, _percent: f64) -> Result<()> {
+        anyhow::bail!("not supported")
+    }
+    /// The storage target, if this engine has one.
+    fn config(&self) -> Option<crate::config::RusticConfig> {
+        None
+    }
+    /// Copies the snapshots that `dest` lacks to `dest`. Creates the
+    /// repository there first if there is none, with the same chunker
+    /// parameters, so the copy deduplicates as well as the original.
+    async fn copy_to(&self, _dest: &crate::config::RusticConfig) -> Result<CopySummary> {
         anyhow::bail!("not supported")
     }
     /// Restores `paths` of a snapshot into `dest` and reads them back against

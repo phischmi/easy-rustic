@@ -104,6 +104,30 @@ impl Config {
     }
 }
 
+impl Config {
+    /// The second target, when it is switched on and complete. It opens with
+    /// the main target's repository password; the environment does not
+    /// apply to it.
+    pub fn rustic_copy(&self, s: &crate::settings::Settings) -> Option<RusticConfig> {
+        if !s.copy.enabled {
+            return None;
+        }
+        let main = self.rustic(&s.storage)?;
+        let t = &s.copy.target;
+        let some = |v: &Option<String>| v.clone().filter(|v| !v.is_empty()).map(Secret);
+        Some(RusticConfig {
+            repository: Secret(t.repository()?),
+            s3: S3Config {
+                access_key_id: some(&t.access_key_id),
+                secret_access_key: some(&t.secret_access_key),
+                session_token: None,
+                region: Some(t.region.trim().to_string()).filter(|r| !r.is_empty()),
+            },
+            ..main
+        })
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct RusticConfig {
     pub cache_dir: PathBuf,

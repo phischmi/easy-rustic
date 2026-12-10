@@ -73,8 +73,27 @@ pub static TR: Tr = Tr {
     tg_rest_auth_hint: "Nur nötig, wenn der rest-server mit Anmeldung läuft (.htpasswd).",
     tg_err_local: "Gib den Ordner als absoluten Pfad im Container an, z. B. /backup, ohne „..“.",
     tg_err_rest: "Gib die Adresse des REST-Servers ohne Benutzer und Passwort an, z. B. https://nas2:8000/easy-rustic.",
-    nav_collapse: "Seitenleiste einklappen",
-    nav_expand: "Seitenleiste ausklappen",
+    nav_collapse: "Einklappen",
+    nav_expand: "Ausklappen",
+    cp_title: "Zweitkopie",
+    cp_intro: "Nach jedem Backup kopiert easy-rustic die neuen Stände zusätzlich an ein zweites Ziel, z. B. eine USB-Platte oder einen REST-Server bei Freunden. Fällt das Hauptziel aus, sind die Daten dort noch da. Die Kopie nutzt dasselbe Repository-Passwort und dieselbe Aufbewahrung wie das Hauptziel; beim ersten Mal legt easy-rustic das Repository dort selbst an.",
+    cp_enable: "Nach jedem Backup eine Kopie an ein zweites Ziel schicken",
+    cp_off: "aus",
+    cp_none: "noch keine Kopie",
+    cp_last: |w| format!("letzte Kopie {w}"),
+    cp_now: "Jetzt kopieren",
+    cp_err_same: "Die Zweitkopie braucht ein anderes Ziel als das Hauptziel.",
+    cp_err_incomplete: "Trage das Ziel der Zweitkopie vollständig ein, bevor du sie einschaltest.",
+    cp_err_main: "Richte zuerst das Hauptziel ein; die Zweitkopie nutzt dessen Repository-Passwort.",
+    h_copy: "Zweitkopie",
+    h_copy_cleanup: "Zweitkopie aufräumen",
+    st_copy_running: "Zweitkopie läuft",
+    st_copy_cleanup_running: "Zweitkopie wird aufgeräumt",
+    st_copy_failed: "Zweitkopie fehlgeschlagen",
+    st_copy_failed_text: |e, last| format!("{e} Das Hauptziel ist gesichert. {last}"),
+    st_copy_last_ok: |a| format!("Letzte erfolgreiche Kopie: {a}."),
+    st_copy_never: "Noch keine erfolgreiche Kopie.",
+    st_copy_ok: |w| format!("Zweitkopie {w}"),
     storage_used: "Speicher belegt",
     login_title: "Anmelden",
     login_intro: "Melde dich an, um deine Backups zu sehen.",
@@ -821,6 +840,21 @@ fn msg(m: &Msg) -> String {
             "{files} zurückgeholte Dateien stimmen nicht mit dem Speicherziel überein. Starte das Aufräumen mit Prüfung und sieh in die Details."
         ),
         Msg::NothingToTest => "Noch kein Backup, das sich prüfen ließe.".into(),
+        Msg::Copied { copied, snapshots, created } => {
+            let new = match copied {
+                0 => "Nichts Neues zu kopieren".to_string(),
+                1 => "1 neuer Stand kopiert".to_string(),
+                n => format!("{n} neue Stände kopiert"),
+            };
+            let made = if *created { " Repository angelegt." } else { "" };
+            let total = match snapshots {
+                1 => "1 Stand".to_string(),
+                n => format!("{n} Stände"),
+            };
+            format!("{new}; {total} in der Zweitkopie.{made}")
+        }
+        Msg::CopyOff => "Die Zweitkopie ist ausgeschaltet.".into(),
+        Msg::CopyEngine { kind } => format!("Zweitkopie: {}", engine_error(*kind)),
         Msg::DumpUnreadable { file, error } => format!(
             "Der Dump {file} lässt sich nicht lesen: {error}"
         ),
