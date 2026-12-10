@@ -66,7 +66,7 @@ struct Inner {
 
 /// Restore test: share of the stored data read back, files restored and
 /// the largest file taken into the sample (keeps the test to minutes).
-const TEST_PERCENT: f64 = 5.0;
+const TEST_PERCENT: f64 = 1.0;
 const TEST_FILES: usize = 50;
 const TEST_MAX_FILE: u64 = 64 << 20;
 
@@ -176,6 +176,18 @@ impl Queue {
         }
         self.inner.wake.notify_one();
         Ok(n)
+    }
+
+    pub async fn backup_one(&self, source: &db::sources::Source) -> Result<bool> {
+        let added = jobs::enqueue(
+            &self.inner.db,
+            jobs::KIND_BACKUP,
+            Some(source.id),
+            &source.name,
+        )
+        .await?;
+        self.inner.wake.notify_one();
+        Ok(added)
     }
 
     pub async fn cleanup(&self) -> Result<bool> {

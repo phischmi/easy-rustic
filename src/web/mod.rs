@@ -28,7 +28,22 @@ use tower_http::{
 use crate::{app::AppState, auth};
 
 /// Cache-busting token for static assets.
-pub const ASSET_VERSION: &str = env!("CARGO_PKG_VERSION");
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// Cache key for the static files: changes with their content, not only with
+/// the version (test images share a version number).
+pub static ASSET_VERSION: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in [
+        &include_bytes!("../../static/app.css")[..],
+        include_bytes!("../../static/app.js"),
+    ]
+    .concat()
+    {
+        h = (h ^ u64::from(b)).wrapping_mul(0x100000001b3);
+    }
+    format!("{h:x}")
+});
 pub const SOURCE_URL: &str = env!("CARGO_PKG_REPOSITORY");
 
 pub fn router(state: AppState) -> Router {

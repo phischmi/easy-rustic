@@ -217,7 +217,7 @@ network. The image contains the Postgres 18 client, which can dump every older s
 A backup is only as good as its restore. Once a month (1st at 05:00, changeable or off under
 **Settings → Restore test**, or **Test now**) easy-rustic
 
-1. runs `check` and reads about 5 % of the stored data back (`--read-data-subset=5%`),
+1. runs `check` and reads about 1 % of the stored data back (`--read-data-subset=1%`),
 2. restores 50 random files of up to 64 MB from the newest state of every source into
    `/data/restore-test` and reads them again against the repository (like `restore --verify`),
 3. restores the newest database dumps and checks them with `pg_restore --list`,

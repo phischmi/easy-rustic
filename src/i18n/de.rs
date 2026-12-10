@@ -577,7 +577,7 @@ pub static TR: Tr = Tr {
     h_cleanup: "Aufräumen",
     h_restore_test: "Restore-Test",
     rt_title: "Restore-Test",
-    rt_intro: "Prüft, ob sich deine Backups wirklich zurückholen lassen: liest 5 % der gespeicherten Daten, holt 50 zufällige Dateien (bis 64 MB) in einen Testordner, vergleicht sie mit dem Speicherziel und prüft die Datenbank-Dumps mit pg_restore. Der Testordner wird danach gelöscht.",
+    rt_intro: "Prüft, ob sich deine Backups wirklich zurückholen lassen: liest 1 % der gespeicherten Daten, holt 50 zufällige Dateien (bis 64 MB) in einen Testordner, vergleicht sie mit dem Speicherziel und prüft die Datenbank-Dumps mit pg_restore. Der Testordner wird danach gelöscht.",
     rt_hint: "Standard: am 1. jedes Monats um 05:00 Uhr („0 5 1 * *“). Leer lassen schaltet den automatischen Test aus.",
     rt_now: "Jetzt testen",
     h_rollover: "Speichergrenze",

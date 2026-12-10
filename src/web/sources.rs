@@ -8,7 +8,7 @@ use axum::{
     Form, Router,
     extract::{Path, Query, State},
     response::{Html, IntoResponse, Redirect, Response},
-    routing::get,
+    routing::{get, post},
 };
 use serde::Deserialize;
 
@@ -29,6 +29,7 @@ pub fn routes() -> Router<AppState> {
         .route("/quellen/ordner", get(browse))
         .route("/quellen/{id}", get(edit_form).post(save_existing))
         .route("/quellen/{id}/entfernen", get(confirm_delete).post(delete))
+        .route("/quellen/{id}/sichern", post(backup_one))
 }
 
 pub struct Card {
@@ -430,6 +431,20 @@ async fn confirm_delete(
         source,
     };
     Ok(Html(page.render()?).into_response())
+}
+
+async fn backup_one(State(s): State<AppState>, Path(id): Path<i64>) -> AppResult<Response> {
+    if matches!(
+        s.queue.repo_state(),
+        crate::engine::RepoState::NotConfigured
+    ) {
+        return Ok(Redirect::to("/einstellungen#speicherziel").into_response());
+    }
+    let source = db::sources::get(&s.db, id)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    s.queue.backup_one(&source).await?;
+    Ok(Redirect::to("/quellen").into_response())
 }
 
 async fn delete(State(s): State<AppState>, Path(id): Path<i64>) -> AppResult<Response> {

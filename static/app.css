@@ -221,7 +221,10 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 
 /* Source cards */
 .source-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
-.source-card { display: flex; flex-direction: column; gap: 16px; text-decoration: none; }
+.source-card { position: relative; display: flex; flex-direction: column; gap: 16px; }
+.source-card .stretched { color: inherit; text-decoration: none; }
+.source-card .stretched::after { content: ""; position: absolute; inset: 0; }
+.source-action { position: relative; z-index: 1; align-self: flex-start; }
 .source-card:hover { border-color: var(--border-strong); }
 .source-head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 14px; }
 .source-badge { width: 44px; height: 44px; border-radius: 12px; background: var(--info-bg); color: var(--info); display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-weight: 700; }

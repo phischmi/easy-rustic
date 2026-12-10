@@ -7,9 +7,10 @@
   `rustic.pg.enable=true` and dumps them over the network before each run. User, password and database
   come from the container's `POSTGRES_*` variables; labels can override them. A failed dump fails the
   backup. The image contains the Postgres 18 client.
-- Restore test, monthly by default: reads about 5 % of the stored data, restores 50 random files and
+- Restore test, monthly by default: reads about 1 % of the stored data, restores 50 random files and
   verifies them against the repository, checks the newest dumps with `pg_restore --list`. The result is
   shown in the overview, the history, the settings and Home Assistant; a failed test is a problem.
+- Each source card has its own "Back up now" button.
 - The page "What is backed up?" lists the databases found and says when easy-rustic is not in a
   database's network.
 

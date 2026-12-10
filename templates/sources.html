@@ -30,11 +30,11 @@
 {% else %}
 <section class="source-grid">
   {% for c in cards %}
-  <a class="card source-card" href="/quellen/{{ c.id }}" aria-label="{{ c.name }}: {{ t.edit }}">
+  <div class="card source-card">
     <div class="source-head">
       <span class="source-badge" aria-hidden="true">{{ c.badge }}</span>
       <div class="source-title">
-        <h2>{{ c.name }}</h2>
+        <h2><a class="stretched" href="/quellen/{{ c.id }}" aria-label="{{ c.name }}: {{ t.edit }}">{{ c.name }}</a></h2>
         <span class="muted small path">{{ c.path }}</span>
       </div>
       <span class="source-state tone-{{ c.tone }}">● {{ c.state }}</span>
@@ -45,7 +45,10 @@
       <div><dt>{{ t.src_last }}</dt><dd>{{ c.last }}</dd></div>
       <div><dt>{{ c.third.0 }}</dt><dd>{{ c.third.1 }}</dd></div>
     </dl>
-  </a>
+    <form class="source-action" method="post" action="/quellen/{{ c.id }}/sichern">
+      <button class="secondary" type="submit">{{ t.backup_now }}</button>
+    </form>
+  </div>
   {% endfor %}
 </section>
 {% endif %}

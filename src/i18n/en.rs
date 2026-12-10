@@ -564,7 +564,7 @@ pub static TR: Tr = Tr {
     h_cleanup: "Cleanup",
     h_restore_test: "Restore test",
     rt_title: "Restore test",
-    rt_intro: "Checks that your backups can really be restored: reads 5 % of the stored data, restores 50 random files (up to 64 MB) into a test folder, compares them with the storage target and checks the database dumps with pg_restore. The test folder is deleted afterwards.",
+    rt_intro: "Checks that your backups can really be restored: reads 1 % of the stored data, restores 50 random files (up to 64 MB) into a test folder, compares them with the storage target and checks the database dumps with pg_restore. The test folder is deleted afterwards.",
     rt_hint: "Default: on the 1st of every month at 05:00 (“0 5 1 * *”). Leave empty to turn the automatic test off.",
     rt_now: "Test now",
     h_rollover: "Storage limit",

@@ -7,10 +7,10 @@
   <meta name="htmx-config" content='{"includeIndicatorStyles":false,"allowEval":false}'>
   <title>{% block title %}{% endblock %} · {{ layout.app }}</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/app.css?v={{ crate::web::ASSET_VERSION }}">
-  <script src="/static/app.js?v={{ crate::web::ASSET_VERSION }}" defer></script>
-  <script src="/static/htmx.min.js?v={{ crate::web::ASSET_VERSION }}" defer></script>
-  <script src="/static/sse.min.js?v={{ crate::web::ASSET_VERSION }}" defer></script>
+  <link rel="stylesheet" href="/static/app.css?v={{ crate::web::ASSET_VERSION.as_str() }}">
+  <script src="/static/app.js?v={{ crate::web::ASSET_VERSION.as_str() }}" defer></script>
+  <script src="/static/htmx.min.js?v={{ crate::web::ASSET_VERSION.as_str() }}" defer></script>
+  <script src="/static/sse.min.js?v={{ crate::web::ASSET_VERSION.as_str() }}" defer></script>
 </head>
 <body>
 <div class="shell">
@@ -46,7 +46,7 @@
     </header>
     <main class="content">
       {% block content %}{% endblock %}
-      <footer class="foot muted small">{{ layout.app }} {{ crate::web::ASSET_VERSION }} · <a href="{{ crate::web::SOURCE_URL }}" rel="noopener">{{ layout.t.source_code }}</a> · AGPL-3.0</footer>
+      <footer class="foot muted small">{{ layout.app }} {{ crate::web::VERSION }} · <a href="{{ crate::web::SOURCE_URL }}" rel="noopener">{{ layout.t.source_code }}</a> · AGPL-3.0</footer>
     </main>
   </div>
 </div>
