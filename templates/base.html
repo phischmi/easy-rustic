@@ -32,7 +32,6 @@
       <div class="storage" hx-get="/fragmente/speicher" hx-trigger="every 60s" hx-swap="outerHTML">{% include "_storage_inner.html" %}</div>
       <a class="nav-settings" href="/einstellungen" title="{{ layout.t.nav_settings }}" {% if layout.nav == "settings" %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span class="nav-label">{{ layout.t.nav_settings }}</span></a>
       <button id="nav-toggle" class="nav-toggle" type="button" aria-expanded="true" data-collapse="{{ layout.t.nav_collapse }}" data-expand="{{ layout.t.nav_expand }}" title="{{ layout.t.nav_collapse }}"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 10l-2 2 2 2"/></svg><span class="nav-label">{{ layout.t.nav_collapse }}</span></button>
-      <p class="foot-side muted small">{{ layout.app }} {{ crate::web::VERSION }} · <a href="{{ crate::web::SOURCE_URL }}" rel="noopener">{{ layout.t.source_code }}</a> · AGPL-3.0</p>
     </div>
   </nav>
   <div class="main">
@@ -49,8 +48,8 @@
     </header>
     <main class="content">
       {% block content %}{% endblock %}
-      <footer class="foot foot-narrow muted small">{{ layout.app }} {{ crate::web::VERSION }} · <a href="{{ crate::web::SOURCE_URL }}" rel="noopener">{{ layout.t.source_code }}</a> · AGPL-3.0</footer>
     </main>
+    <footer class="foot muted small">{{ layout.app }} {{ crate::web::VERSION }} · <a href="{{ crate::web::SOURCE_URL }}" rel="noopener">{{ layout.t.source_code }}</a> · AGPL-3.0</footer>
   </div>
 </div>
 </body>

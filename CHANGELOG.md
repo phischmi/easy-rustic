@@ -12,8 +12,9 @@
   and can be reset in the settings. The image contains the ssh client.
 - The sidebar can be collapsed to its icons; the choice stays in the browser.
 - The example compose.yml no longer sets a user name for the greeting.
-- The sidebar stays in place while the page scrolls; version and source link moved into it on wide
-  screens. The overview is more compact and fits a laptop screen without scrolling.
+- The sidebar stays in place while the page scrolls. The footer with version and source link sits
+  centred at the bottom of every page, the login included. The overview is more compact and fits a
+  laptop screen without scrolling.
 
 ## 0.4.1
 
