@@ -83,3 +83,27 @@ document.addEventListener("change", function (ev) {
   if (ev.target.matches && ev.target.matches("#restore-form input[name=auswahl]")) updateSelection();
 });
 document.addEventListener("htmx:afterSwap", updateSelection);
+
+// Sidebar: collapse to the icons and back. The choice stays in this browser;
+// a script in the page head applies it before the first paint.
+function navState(collapsed) {
+  var btn = document.getElementById("nav-toggle");
+  if (!btn) return;
+  var label = collapsed ? btn.dataset.expand : btn.dataset.collapse;
+  btn.title = label;
+  btn.setAttribute("aria-expanded", collapsed ? "false" : "true");
+  var span = btn.querySelector(".nav-label");
+  if (span) span.textContent = label;
+}
+document.addEventListener("click", function (ev) {
+  if (!ev.target.closest("#nav-toggle")) return;
+  var root = document.documentElement;
+  var collapsed = root.getAttribute("data-nav") !== "collapsed";
+  if (collapsed) root.setAttribute("data-nav", "collapsed");
+  else root.removeAttribute("data-nav");
+  try { localStorage.setItem("nav", collapsed ? "collapsed" : "open"); } catch (e) {}
+  navState(collapsed);
+});
+document.addEventListener("DOMContentLoaded", function () {
+  navState(document.documentElement.getAttribute("data-nav") === "collapsed");
+});

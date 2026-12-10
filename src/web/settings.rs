@@ -70,6 +70,7 @@ struct Target {
     secret_env: bool,
     password_env: bool,
     secret_set: bool,
+    rest_password_set: bool,
     password_set: bool,
 }
 
@@ -90,6 +91,7 @@ impl Target {
             secret_env: e.s3.secret_access_key.is_some(),
             password_env: e.password.is_some(),
             secret_set: s.storage.secret_access_key.is_some(),
+            rest_password_set: s.storage.rest_password.is_some(),
             password_set: s.storage.password.is_some(),
         }
     }
@@ -190,6 +192,8 @@ fn error_text(code: &str) -> Option<String> {
         "endpoint" => t.tg_err_endpoint,
         "bucket" => t.tg_err_bucket,
         "pfad" => t.tg_err_path,
+        "ordner" => t.tg_err_local,
+        "rest" => t.tg_err_rest,
         "passwort" => t.tg_err_pw,
         _ => return None,
     };
@@ -198,6 +202,8 @@ fn error_text(code: &str) -> Option<String> {
 
 #[derive(Deserialize)]
 struct StorageForm {
+    #[serde(default)]
+    kind: String,
     #[serde(default)]
     endpoint: String,
     #[serde(default)]
@@ -210,6 +216,14 @@ struct StorageForm {
     access_key_id: String,
     #[serde(default)]
     secret_access_key: String,
+    #[serde(default)]
+    local_path: String,
+    #[serde(default)]
+    rest_url: String,
+    #[serde(default)]
+    rest_user: String,
+    #[serde(default)]
+    rest_password: String,
     #[serde(default)]
     password: String,
 }
@@ -229,6 +243,27 @@ fn endpoint(input: &str) -> Option<String> {
         && !host.is_empty()
         && !host.contains(['/', ' ', '@', '?', '#']);
     ok.then(|| format!("{scheme}://{host}"))
+}
+
+/// An absolute folder in the container without `..`; trailing slashes go.
+fn local_path(input: &str) -> Option<String> {
+    let p = input.trim();
+    let ok = p.starts_with('/') && !p.split('/').any(|c| c == "..");
+    let p = p.trim_end_matches('/');
+    (ok && !p.is_empty()).then(|| p.to_string())
+}
+
+/// `nas:8000/repo` or `https://nas:8000/repo/` → `http(s)://nas:8000/repo`.
+/// Credentials belong in their own fields, not in the address.
+fn rest_url(input: &str) -> Option<String> {
+    let u = input.trim().trim_end_matches('/');
+    let (scheme, rest) = u.split_once("://").unwrap_or(("http", u));
+    let host = rest.split('/').next().unwrap_or("");
+    let ok = matches!(scheme, "http" | "https")
+        && !host.is_empty()
+        && !rest.contains([' ', '@', '?', '#'])
+        && !rest.split('/').any(|c| c == "..");
+    ok.then(|| format!("{scheme}://{rest}"))
 }
 
 /// S3 bucket naming rules: 3–63 lowercase letters, digits, dots and
@@ -266,10 +301,32 @@ async fn save_storage(
     if !f.password.is_empty() && f.password.chars().count() < 10 {
         return Ok(failed("passwort"));
     }
+    let kind = crate::settings::TargetKind::parse(&f.kind).unwrap_or_default();
+    let local = match f.local_path.trim() {
+        "" => String::new(),
+        x => match local_path(x) {
+            Some(p) => p,
+            None => return Ok(failed("ordner")),
+        },
+    };
+    let rest = match f.rest_url.trim() {
+        "" => String::new(),
+        x => match rest_url(x) {
+            Some(u) => u,
+            None => return Ok(failed("rest")),
+        },
+    };
     let mut generated = None;
     st.settings
         .update(|s| {
             let t = &mut s.storage;
+            t.kind = kind;
+            t.local_path = local;
+            t.rest_url = rest;
+            t.rest_user = f.rest_user.trim().to_string();
+            if !f.rest_password.is_empty() {
+                t.rest_password = Some(f.rest_password);
+            }
             t.endpoint = endpoint;
             t.bucket = bucket.to_string();
             t.path = path;
@@ -629,6 +686,24 @@ async fn import_apply(State(st): State<AppState>, Form(f): Form<ApplyForm>) -> A
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn folder_and_rest_addresses() {
+        assert_eq!(local_path("/backup/nas/").as_deref(), Some("/backup/nas"));
+        assert_eq!(local_path("backup"), None);
+        assert_eq!(local_path("/backup/../etc"), None);
+        assert_eq!(local_path("/"), None);
+        assert_eq!(
+            rest_url("nas:8000/repo/").as_deref(),
+            Some("http://nas:8000/repo")
+        );
+        assert_eq!(
+            rest_url("https://nas.local:8000").as_deref(),
+            Some("https://nas.local:8000")
+        );
+        assert_eq!(rest_url("https://u:p@nas:8000/"), None);
+        assert_eq!(rest_url("ftp://nas"), None);
+    }
 
     #[test]
     fn daily_times() {

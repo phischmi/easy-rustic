@@ -40,19 +40,27 @@ plurals and word order are up to each language.
 
 2. **compose.yml.** Start from [compose.yml](compose.yml): mounts, domain.
 3. `docker compose up -d`, open the page and sign in.
-4. Under **Settings → Storage target** enter the S3 address, bucket, access key and secret key. Leave
-   the repository password empty: easy-rustic creates a strong one and shows it **once**. Store it in
+4. Under **Settings → Storage target** choose the kind of target and fill in its fields:
+   - **S3 storage** (e.g. Infomaniak Swiss Backup): S3 address, bucket, access key and secret key.
+   - **Local folder** (e.g. a USB disk on the NAS): the folder as mounted into the container, e.g.
+     `/backup` for `- /volumeUSB1/usbshare/backup:/backup` in compose.yml. It must be writable by the
+     container and must not lie inside a source.
+   - **REST server** ([rest-server](https://github.com/restic/rest-server), e.g. on a second NAS):
+     its address, e.g. `https://nas2.example.com:8000/easy-rustic`, plus user and password if it
+     requires a login. Over the internet use https only.
+
+   Leave the repository password empty: easy-rustic creates a strong one and shows it **once**. Store it in
    your password manager; without it the backups can't be read. For an existing repository enter its
    password instead.
 5. In the overview click **Set up storage target** once. This creates the repository and the bucket if
-   it does not exist yet (the S3 key needs the right to create buckets for that; otherwise create the
+   it does not exist yet (for S3 the key needs the right to create buckets for that; otherwise create the
    bucket at your provider first).
 6. Under **What is backed up?** add your folders, under **Settings** enter your MQTT broker and
    the backup time, then click **Back up now** once.
 
 ## Configuration
 
-The storage target is entered in the UI. Its secret key and the repository password are stored in the
+The storage target is entered in the UI. Its secret key or REST password and the repository password are stored in the
 database under `/data` and never shown again (the generated password is shown once). Whoever can read
 `/data` can therefore read the backups; keep `/data` as protected as the NAS itself.
 

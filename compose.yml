@@ -10,7 +10,7 @@ services:
       EASY_RUSTIC_STORAGE_QUOTA_GB: "500"
       EASY_RUSTIC_TARGET_NAME: Infomaniak Swiss Backup
       EASY_RUSTIC_PUBLIC_URL: https://backup.example.com   # link from Home Assistant to this UI
-      EASY_RUSTIC_USER_NAME: Philipp
+      # EASY_RUSTIC_USER_NAME: Alex          # optional: name in the greeting
       TZ: Europe/Zurich
       DOCKER_HOST: tcp://socket-proxy:2375   # databases (Postgres dumps), see README
     secrets: [admin_hash]

@@ -392,6 +392,39 @@ input.toggle:disabled { opacity: .5; cursor: not-allowed; }
 .kv-list dt { width: 160px; color: var(--text-muted); }
 .kv-list dd { margin: 0; }
 
+/* Collapsible sidebar (wide screens): only the icons stay */
+.nav-toggle {
+  display: flex; align-items: center; gap: 12px; min-height: 40px; margin: 0 4px; padding: 0 12px;
+  border: 0; border-radius: 10px; background: none; color: var(--text-muted); font-weight: 500; text-align: left;
+}
+.nav-toggle:hover { background: var(--surface-2); color: var(--text); }
+.nav-toggle svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+@media (min-width: 801px) {
+  .sidebar { transition: flex-basis .15s ease; }
+  [data-nav="collapsed"] .sidebar { flex-basis: 76px; padding-left: 12px; padding-right: 12px; }
+  [data-nav="collapsed"] .sidebar .nav-label,
+  [data-nav="collapsed"] .storage,
+  [data-nav="collapsed"] .foot-side { display: none; }
+  [data-nav="collapsed"] .brand { padding: 0 6px 20px; }
+  [data-nav="collapsed"] .nav-links a,
+  [data-nav="collapsed"] .nav-settings,
+  [data-nav="collapsed"] .nav-toggle { justify-content: center; padding: 0; margin: 0; }
+  [data-nav="collapsed"] .nav-toggle svg { transform: scaleX(-1); }
+}
+
+/* Storage target: kind of target, and only its fields */
+.kind-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+.kind { display: flex; align-items: flex-start; gap: 10px; padding: 14px; border-radius: 12px; border: 2px solid var(--border); cursor: pointer; }
+.kind:hover { border-color: var(--border-strong); }
+.kind:has(input:checked) { border-color: var(--accent); background: var(--ok-bg); }
+.kind input { margin-top: 2px; }
+.kind > span { display: flex; flex-direction: column; gap: 2px; }
+.tg-fields { display: flex; flex-direction: column; gap: 18px; }
+.form:has(input[name="kind"]:checked) .tg-fields { display: none; }
+.form:has(input[name="kind"][value="s3"]:checked) .tg-s3,
+.form:has(input[name="kind"][value="local"]:checked) .tg-local,
+.form:has(input[name="kind"][value="rest"]:checked) .tg-rest { display: flex; }
+
 /* Narrow screens: navigation on top, cards in one column */
 @media (max-width: 800px) {
   .shell { flex-direction: column; }
@@ -401,7 +434,7 @@ input.toggle:disabled { opacity: .5; cursor: not-allowed; }
   .nav-links { flex-direction: row; overflow-x: auto; }
   .nav-links a { white-space: nowrap; }
   .sidebar-foot { margin-top: 0; padding-top: 12px; flex-direction: row; flex-wrap: wrap; align-items: center; }
-  .storage, .foot-side { display: none; }
+  .storage, .foot-side, .nav-toggle { display: none; }
   .foot-narrow { display: block; }
   .nav-settings { margin: 0; }
   .source-grid { grid-template-columns: 1fr; }

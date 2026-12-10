@@ -4,6 +4,11 @@
 
 - The acorn in the logo is larger, shaded in two tones and casts a soft shadow. Sidebar and login page use
   the favicon itself, so the logo looks the same in light and dark mode.
+- New storage targets besides S3: a local folder (e.g. a USB disk on the NAS) and a REST server
+  (restic's rest-server, e.g. on a second NAS). Chosen in the settings; the fields of the other kinds
+  are kept, so switching back restores them.
+- The sidebar can be collapsed to its icons; the choice stays in the browser.
+- The example compose.yml no longer sets a user name for the greeting.
 - The sidebar stays in place while the page scrolls; version and source link moved into it on wide
   screens. The overview is more compact and fits a laptop screen without scrolling.
 
