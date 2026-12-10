@@ -7,6 +7,9 @@
 - New storage targets besides S3: WebDAV (Nextcloud, kDrive, Hetzner Storage Box, pCloud …) and a REST
   server (restic's rest-server, e.g. on a second NAS). Chosen in the settings; the fields of the other
   kinds are kept, so switching back restores them. The S3 card names some providers it covers.
+- SFTP as a storage target (Hetzner Storage Box, rsync.net, own server). easy-rustic creates its own SSH
+  key and shows the public part to add on the server; the server's key is remembered on first contact
+  and can be reset in the settings. The image contains the ssh client.
 - The sidebar can be collapsed to its icons; the choice stays in the browser.
 - The example compose.yml no longer sets a user name for the greeting.
 - The sidebar stays in place while the page scrolls; version and source link moved into it on wide

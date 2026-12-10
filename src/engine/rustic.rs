@@ -213,6 +213,18 @@ fn url_decode(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+/// `sftp://user@host[:port]/path` → endpoint, user and root for opendal.
+fn sftp_parts(repo: &str) -> Option<(String, String, String)> {
+    let rest = repo.strip_prefix("sftp://")?;
+    let (login, rest) = rest.split_once('@')?;
+    let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
+    Some((
+        format!("ssh://{host}"),
+        url_decode(login),
+        format!("/{}", path.trim_matches('/')),
+    ))
+}
+
 /// Accepts restic's `s3:https://host/bucket/path`, easy-rustic's
 /// `webdav:https://user:pw@host/path` and passes everything else (local
 /// path, `rest:`, `opendal:`) to rustic unchanged.
@@ -250,6 +262,14 @@ fn backend_options(cfg: &RusticConfig) -> Res<BackendOptions> {
             set("password", &p);
         }
         "opendal:webdav".to_string()
+    } else if let Some((endpoint, user, root)) = sftp_parts(repo) {
+        set("endpoint", &endpoint);
+        set("user", &user);
+        set("root", &root);
+        set("key", &cfg.ssh_key.display().to_string());
+        // Trust on first use; the host key is kept in known_hosts.
+        set("known_hosts_strategy", "add");
+        "opendal:sftp".to_string()
     } else {
         repo.to_string()
     };
@@ -794,6 +814,14 @@ mod tests {
             Some(("http://nas".into(), "/".into(), None, None))
         );
         assert_eq!(webdav_parts("rest:http://nas"), None);
+        assert_eq!(
+            sftp_parts("sftp://u1@box.example.de:23/backups/nas"),
+            Some((
+                "ssh://box.example.de:23".into(),
+                "u1".into(),
+                "/backups/nas".into()
+            ))
+        );
     }
 
     #[test]

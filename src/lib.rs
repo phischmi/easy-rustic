@@ -12,6 +12,7 @@ pub mod rollover;
 pub mod scheduler;
 pub mod settings;
 pub mod sources;
+pub mod ssh;
 pub mod transfer;
 pub mod util;
 pub mod web;

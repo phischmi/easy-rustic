@@ -83,6 +83,7 @@ impl Config {
         };
         Some(RusticConfig {
             cache_dir: self.cache_dir.clone(),
+            ssh_key: crate::ssh::key_path(&self.data_dir),
             host: self.snapshot_host.clone(),
             repository: e
                 .repository
@@ -107,6 +108,8 @@ impl Config {
 #[derive(Debug, Clone)]
 pub struct RusticConfig {
     pub cache_dir: PathBuf,
+    /// Private key for SFTP targets.
+    pub ssh_key: PathBuf,
     /// Fixed host name for snapshots; the container's own changes on recreate.
     pub host: String,
     /// May contain credentials (`rest:https://user:pw@host/`).

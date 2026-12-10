@@ -123,6 +123,8 @@ pub enum TargetKind {
     Webdav,
     /// restic's rest-server, e.g. on a second NAS.
     Rest,
+    /// SFTP with easy-rustic's own SSH key, e.g. a Hetzner Storage Box.
+    Sftp,
     /// Last, as it is also what an unknown stored kind becomes.
     #[default]
     #[serde(other)]
@@ -135,6 +137,7 @@ impl TargetKind {
             Self::S3 => "s3",
             Self::Webdav => "webdav",
             Self::Rest => "rest",
+            Self::Sftp => "sftp",
         }
     }
 
@@ -143,6 +146,7 @@ impl TargetKind {
             "s3" => Some(Self::S3),
             "webdav" => Some(Self::Webdav),
             "rest" => Some(Self::Rest),
+            "sftp" => Some(Self::Sftp),
             _ => None,
         }
     }
@@ -171,6 +175,11 @@ pub struct StorageSettings {
     pub rest_url: String,
     pub rest_user: String,
     pub rest_password: Option<String>,
+    /// `host` or `host:port`.
+    pub sftp_host: String,
+    pub sftp_user: String,
+    /// Absolute folder on the server.
+    pub sftp_path: String,
     pub password: Option<String>,
 }
 
@@ -191,6 +200,9 @@ impl std::fmt::Debug for StorageSettings {
             .field("rest_url", &self.rest_url)
             .field("rest_user", &self.rest_user)
             .field("rest_password", &set(&self.rest_password))
+            .field("sftp_host", &self.sftp_host)
+            .field("sftp_user", &self.sftp_user)
+            .field("sftp_path", &self.sftp_path)
             .field("password", &set(&self.password))
             .finish()
     }
@@ -218,6 +230,17 @@ impl StorageSettings {
                 &self.webdav_user,
                 self.webdav_password.as_deref(),
             ),
+            TargetKind::Sftp => {
+                if self.sftp_host.is_empty() || self.sftp_user.is_empty() {
+                    return None;
+                }
+                Some(format!(
+                    "sftp://{}@{}/{}",
+                    url_encode(&self.sftp_user),
+                    self.sftp_host,
+                    self.sftp_path.trim_matches('/')
+                ))
+            }
             TargetKind::Rest => with_login(
                 "rest",
                 &self.rest_url,
@@ -378,6 +401,15 @@ mod tests {
         assert_eq!(
             s.repository().as_deref(),
             Some("webdav:https://u:app%20pw@dav.example.com/remote.php/dav/files/u/backup")
+        );
+        s.kind = TargetKind::Sftp;
+        assert_eq!(s.repository(), None);
+        s.sftp_host = "u1.example.de:23".into();
+        s.sftp_user = "u1".into();
+        s.sftp_path = "/backups/nas/".into();
+        assert_eq!(
+            s.repository().as_deref(),
+            Some("sftp://u1@u1.example.de:23/backups/nas")
         );
         s.kind = TargetKind::Rest;
         assert_eq!(

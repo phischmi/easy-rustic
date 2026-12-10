@@ -29,6 +29,7 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/einstellungen", get(page))
         .route("/einstellungen/speicherziel", post(save_storage))
+        .route("/einstellungen/server-schluessel", post(forget_host_key))
         .route("/einstellungen/mqtt", post(save_mqtt))
         .route("/einstellungen/zeitplan", post(save_schedule))
         .route("/einstellungen/restore-test", post(save_restore_test))
@@ -55,6 +56,8 @@ struct Page {
     daily_time: String,
     custom: bool,
     next_run: String,
+    /// The public SSH key for SFTP, or why there is none.
+    ssh_key: Result<String, String>,
     /// Last result (text, tone) and the next automatic run.
     test_last: Option<(String, &'static str)>,
     test_next: String,
@@ -153,7 +156,16 @@ async fn page(
         Some(at) => (t().m_next_test)(&fmt::when(at.timestamp(), now.timestamp())),
         None => t().m_test_off.into(),
     };
+    let key = crate::ssh::key_path(&st.cfg.data_dir);
+    let ssh_key = tokio::task::spawn_blocking(move || crate::ssh::public_key(&key))
+        .await
+        .map_err(anyhow::Error::from)?
+        .map_err(|e| {
+            tracing::warn!(error = %format!("{e:#}"), "no SSH key");
+            format!("{e:#}")
+        });
     let page = Page {
+        ssh_key,
         layout: Layout::new(&st, theme, "settings").await?,
         test_last,
         test_next,
@@ -195,6 +207,8 @@ fn error_text(code: &str) -> Option<String> {
         "bucket" => t.tg_err_bucket,
         "pfad" => t.tg_err_path,
         "webdav" => t.tg_err_webdav,
+        "sftp" => t.tg_err_sftp,
+        "sftp-pfad" => t.tg_err_sftp_path,
         "rest" => t.tg_err_rest,
         "passwort" => t.tg_err_pw,
         _ => return None,
@@ -218,6 +232,12 @@ struct StorageForm {
     access_key_id: String,
     #[serde(default)]
     secret_access_key: String,
+    #[serde(default)]
+    sftp_host: String,
+    #[serde(default)]
+    sftp_user: String,
+    #[serde(default)]
+    sftp_path: String,
     #[serde(default)]
     webdav_url: String,
     #[serde(default)]
@@ -265,6 +285,24 @@ fn http_url(input: &str, default: &str) -> Option<String> {
     ok.then(|| format!("{scheme}://{rest}"))
 }
 
+/// `box.example.de`, `box.example.de:23` or `sftp://box.example.de:23/` →
+/// host with optional port.
+fn sftp_host(input: &str) -> Option<String> {
+    let h = input.trim().trim_end_matches('/');
+    let h = h
+        .strip_prefix("sftp://")
+        .or_else(|| h.strip_prefix("ssh://"))
+        .unwrap_or(h);
+    let (name, port) = match h.rsplit_once(':') {
+        Some((n, p)) => (n, Some(p)),
+        None => (h, None),
+    };
+    let ok = !name.is_empty()
+        && !name.contains(['/', ' ', '@', ':', '?', '#'])
+        && port.is_none_or(|p| p.parse::<u16>().is_ok_and(|p| p > 0));
+    ok.then(|| h.to_string())
+}
+
 /// S3 bucket naming rules: 3–63 lowercase letters, digits, dots and
 /// hyphens, starting and ending with a letter or digit.
 fn bucket_ok(b: &str) -> bool {
@@ -301,6 +339,21 @@ async fn save_storage(
         return Ok(failed("passwort"));
     }
     let kind = crate::settings::TargetKind::parse(&f.kind).unwrap_or_default();
+    let sftp = match f.sftp_host.trim() {
+        "" => String::new(),
+        x => match sftp_host(x) {
+            Some(h) => h,
+            None => return Ok(failed("sftp")),
+        },
+    };
+    let sftp_user = f.sftp_user.trim();
+    if sftp_user.contains([' ', '@', '/', ':']) {
+        return Ok(failed("sftp"));
+    }
+    let sftp_path = f.sftp_path.trim().trim_matches('/');
+    if sftp_path.split('/').any(|p| p == "..") {
+        return Ok(failed("sftp-pfad"));
+    }
     let webdav = match f.webdav_url.trim() {
         "" => String::new(),
         x => match http_url(x, "https") {
@@ -320,6 +373,13 @@ async fn save_storage(
         .update(|s| {
             let t = &mut s.storage;
             t.kind = kind;
+            t.sftp_host = sftp;
+            t.sftp_user = sftp_user.to_string();
+            t.sftp_path = if sftp_path.is_empty() {
+                String::new()
+            } else {
+                format!("/{sftp_path}")
+            };
             t.webdav_url = webdav;
             t.webdav_user = f.webdav_user.trim().to_string();
             if !f.webdav_password.is_empty() {
@@ -360,6 +420,20 @@ async fn save_storage(
     resp.headers_mut()
         .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     Ok(resp)
+}
+
+/// Forget the SFTP server's remembered key, e.g. after a reinstall.
+async fn forget_host_key(State(st): State<AppState>) -> AppResult<Response> {
+    let host = st.settings.get().storage.sftp_host;
+    if host.is_empty() {
+        return Ok(back("speicherziel"));
+    }
+    let dir = st.cfg.data_dir.clone();
+    tokio::task::spawn_blocking(move || crate::ssh::forget_host(&dir, &host))
+        .await
+        .map_err(anyhow::Error::from)??;
+    st.queue.recheck().await;
+    Ok(Redirect::to("/einstellungen?gespeichert=serverschluessel#speicherziel").into_response())
 }
 
 #[derive(Deserialize)]
@@ -689,6 +763,21 @@ async fn import_apply(State(st): State<AppState>, Form(f): Form<ApplyForm>) -> A
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sftp_hosts() {
+        assert_eq!(
+            sftp_host("box.example.de").as_deref(),
+            Some("box.example.de")
+        );
+        assert_eq!(
+            sftp_host("sftp://box.example.de:23/").as_deref(),
+            Some("box.example.de:23")
+        );
+        assert_eq!(sftp_host("u1@box.example.de"), None);
+        assert_eq!(sftp_host("box.example.de:abc"), None);
+        assert_eq!(sftp_host("box.example.de/x"), None);
+    }
 
     #[test]
     fn webdav_and_rest_addresses() {

@@ -44,16 +44,20 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
 FROM --platform=$BUILDPLATFORM alpine:${ALPINE_VERSION} AS certs
 RUN apk add --no-cache ca-certificates tzdata
 
-# pg_dump/pg_restore for the database dumps, installed for the target
-# architecture without running anything of it (no QEMU). The newest client
-# reads every older server.
+# pg_dump/pg_restore for the database dumps and the ssh client for SFTP
+# targets, installed for the target architecture without running anything of
+# it (no QEMU). The newest Postgres client reads every older server. ssh keeps
+# the server keys it has seen under /data, so they survive a new container.
 FROM --platform=$BUILDPLATFORM alpine:${ALPINE_VERSION} AS pg
 ARG TARGETARCH
 ARG PG_MAJOR=18
 RUN arch="$(case "$TARGETARCH" in amd64) echo x86_64 ;; arm64) echo aarch64 ;; esac)" \
  && apk add --no-cache --no-scripts --initdb --root /pg --arch "$arch" \
       --keys-dir "/usr/share/apk/keys/$arch" --repositories-file /etc/apk/repositories \
-      "postgresql${PG_MAJOR}-client" \
+      "postgresql${PG_MAJOR}-client" openssh-client-default openssh-keygen \
+ && mkdir -p /pg/etc/ssh \
+ && printf '\nHost *\n    UserKnownHostsFile /data/ssh/known_hosts\n    ServerAliveInterval 30\n    ServerAliveCountMax 4\n' \
+      >> /pg/etc/ssh/ssh_config \
  && rm -rf /pg/etc/apk /pg/lib/apk /pg/var /pg/dev /pg/proc /pg/sys
 
 FROM alpine:${ALPINE_VERSION}

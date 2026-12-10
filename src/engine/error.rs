@@ -19,6 +19,9 @@ pub enum ErrorKind {
     BadConfig,
     /// The repository check found errors.
     Damaged,
+    /// No SSH session to an SFTP target: wrong host, user or key, or the
+    /// server's host key changed.
+    SshFailed,
     Other,
 }
 
@@ -87,6 +90,8 @@ pub(super) fn classify(text: &str) -> ErrorKind {
         "403 forbidden",
     ]) {
         ErrorKind::AccessDenied
+    } else if has(&["ssh error"]) {
+        ErrorKind::SshFailed
     } else if has(&["nosuchbucket"]) {
         ErrorKind::RepoMissing
     } else if has(&[

@@ -24,6 +24,7 @@ pub fn rustic_config(repo: &str, password: &str, cache: &Path) -> RusticConfig {
     let var = |k: &str| std::env::var(k).ok().map(Secret);
     RusticConfig {
         cache_dir: cache.to_path_buf(),
+        ssh_key: cache.join("id_ed25519"),
         host: "test".into(),
         repository: Secret(repo.into()),
         password: Secret(password.into()),
