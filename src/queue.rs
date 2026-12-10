@@ -2,7 +2,11 @@
 //! Jobs live in SQLite; the live state (running job, progress) is broadcast
 //! through a watch channel for the SSE stream.
 
-use std::sync::{Arc, RwLock};
+use std::{
+    collections::HashSet,
+    sync::{Arc, Mutex, RwLock},
+    time::Duration,
+};
 
 use anyhow::Result;
 use tokio::sync::{Notify, watch};
@@ -55,11 +59,27 @@ struct Inner {
     wake: Notify,
     repo: RwLock<RepoState>,
     quota: Option<u64>,
+    /// Sources whose backup was already tried again after a network error.
+    retried: Mutex<HashSet<i64>>,
 }
+
+/// A backup that failed on the network is tried once more after this.
+const RETRY_AFTER: Duration = Duration::from_secs(10 * 60);
 
 struct Failure {
     msg: Msg,
     stderr: String,
+}
+
+impl Failure {
+    fn network(&self) -> bool {
+        matches!(
+            self.msg,
+            Msg::Engine {
+                kind: ErrorKind::Unreachable | ErrorKind::ConnectionLost
+            }
+        )
+    }
 }
 
 impl From<Msg> for Failure {
@@ -96,6 +116,7 @@ impl Queue {
                 wake: Notify::new(),
                 repo: RwLock::new(RepoState::Unknown),
                 quota,
+                retried: Mutex::default(),
             }),
         }
     }
@@ -238,6 +259,11 @@ impl Queue {
         if let Err(e) = saved {
             tracing::error!(error = ?e, id = job.id, "saving job result");
         }
+        if job.kind == jobs::KIND_BACKUP
+            && let Some(source) = job.source_id
+        {
+            self.retry_later(source, &job.label, &result);
+        }
         match &result {
             Ok(_) => {
                 tracing::info!(id = job.id, "job finished");
@@ -254,6 +280,31 @@ impl Queue {
             l.running = None;
             l.finished += 1;
         });
+    }
+
+    /// Queues a backup that failed on the network once more, after a pause.
+    fn retry_later(&self, source: i64, label: &str, result: &Result<Outcome, Failure>) {
+        let mut retried = self.inner.retried.lock().unwrap();
+        match result {
+            Err(f) if f.network() && retried.insert(source) => {
+                tracing::info!(source, "backup failed on the network, trying again later");
+                let (q, label) = (self.clone(), label.to_string());
+                tokio::spawn(async move {
+                    tokio::time::sleep(RETRY_AFTER).await;
+                    if let Err(e) =
+                        jobs::enqueue(&q.inner.db, jobs::KIND_BACKUP, Some(source), &label).await
+                    {
+                        tracing::error!(error = ?e, "queueing retry");
+                    }
+                    q.inner.wake.notify_one();
+                });
+            }
+            // The retry failed too, or another error: the next failure may
+            // be tried again.
+            Err(_) | Ok(_) => {
+                retried.remove(&source);
+            }
+        }
     }
 
     async fn execute(&self, job: &Job) -> Result<Outcome, Failure> {

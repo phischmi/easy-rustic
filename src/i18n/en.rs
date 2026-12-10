@@ -9,12 +9,13 @@ pub static TR: Tr = Tr {
     nav_sources: "What is backed up?",
     nav_restore: "Restore files",
     nav_retention: "Retention",
+    nav_history: "History",
     nav_settings: "Settings",
     theme_label: "Appearance",
     theme_system: "System",
     theme_light: "Light",
     theme_dark: "Dark",
-    lang_label: "Language",
+    switch_lang: "Switch to German",
     logout: "Sign out",
     source_code: "Source code",
     storage_target: "Storage target",
@@ -645,6 +646,10 @@ fn engine_error(k: ErrorKind) -> String {
         ErrorKind::Unreachable => (
             "The storage target cannot be reached.",
             "Check the NAS's internet connection and the address and bucket under Settings → Storage target.",
+        ),
+        ErrorKind::ConnectionLost => (
+            "The connection to the storage target broke off during the transfer.",
+            "easy-rustic tries a backup once more after 10 minutes, otherwise at the next scheduled run.",
         ),
         ErrorKind::AccessDenied => (
             "The storage target denies access.",

@@ -19,13 +19,6 @@ document.addEventListener("click", function (ev) {
   btn.setAttribute("aria-label", label);
 });
 
-// Language menu: close it on a click elsewhere.
-document.addEventListener("click", function (ev) {
-  document.querySelectorAll(".lang-menu[open]").forEach(function (m) {
-    if (!m.contains(ev.target)) m.removeAttribute("open");
-  });
-});
-
 // Folder browser: take the shown folder into the path field.
 // Home Assistant page: copy the example automation.
 document.addEventListener("click", function (ev) {

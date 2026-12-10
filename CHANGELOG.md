@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.7
+
+- A backup that fails on the network is tried once more after 10 minutes.
+- A connection that breaks off during a transfer gets its own message instead of "storage target cannot be
+  reached".
+- The history has its own menu item.
+- The language button shows the current language and switches to the other one with one click, like the
+  theme button.
+
 ## 0.3.6
 
 - The image contains the time zone database: snapshot times follow `TZ` instead of UTC, and the log no
