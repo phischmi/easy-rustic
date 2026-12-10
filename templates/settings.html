@@ -24,7 +24,7 @@
       <legend>{{ t.tg_kind }}</legend>
       <div class="kind-grid">
         <label class="kind"><input type="radio" name="kind" value="s3" {% if s.storage.kind.as_str() == "s3" %}checked{% endif %}><span><strong>{{ t.tg_kind_s3 }}</strong><span class="hint">{{ t.tg_kind_s3_hint }}</span></span></label>
-        <label class="kind"><input type="radio" name="kind" value="local" {% if s.storage.kind.as_str() == "local" %}checked{% endif %}><span><strong>{{ t.tg_kind_local }}</strong><span class="hint">{{ t.tg_kind_local_hint }}</span></span></label>
+        <label class="kind"><input type="radio" name="kind" value="webdav" {% if s.storage.kind.as_str() == "webdav" %}checked{% endif %}><span><strong>{{ t.tg_kind_webdav }}</strong><span class="hint">{{ t.tg_kind_webdav_hint }}</span></span></label>
         <label class="kind"><input type="radio" name="kind" value="rest" {% if s.storage.kind.as_str() == "rest" %}checked{% endif %}><span><strong>{{ t.tg_kind_rest }}</strong><span class="hint">{{ t.tg_kind_rest_hint }}</span></span></label>
       </div>
     </fieldset>
@@ -71,12 +71,23 @@
         </label>
       </details>
     </div>
-    <div class="tg-fields tg-local">
+    <div class="tg-fields tg-webdav">
       <label class="field">
-        <span>{{ t.tg_local_path }}</span>
-        <input name="local_path" value="{{ s.storage.local_path }}" placeholder="{{ t.tg_local_ph }}" autocomplete="off" spellcheck="false">
-        <span class="hint">{{ t.tg_local_hint|safe }}</span>
+        <span>{{ t.tg_webdav_url }}</span>
+        <input name="webdav_url" value="{{ s.storage.webdav_url }}" placeholder="{{ t.tg_webdav_ph }}" autocomplete="off" spellcheck="false">
+        <span class="hint">{{ t.tg_webdav_hint }}</span>
       </label>
+      <div class="form-row">
+        <label class="field grow">
+          <span>{{ t.tg_rest_user }}</span>
+          <input name="webdav_user" value="{{ s.storage.webdav_user }}" autocomplete="off" spellcheck="false">
+        </label>
+        <label class="field grow">
+          <span>{{ t.tg_rest_password }}</span>
+          <input type="password" name="webdav_password" autocomplete="new-password" placeholder="{% if target.webdav_password_set %}{{ t.set_pw_keep }}{% endif %}">
+        </label>
+      </div>
+      <p class="hint">{{ t.tg_webdav_auth_hint }}</p>
     </div>
     <div class="tg-fields tg-rest">
       <label class="field">

@@ -310,6 +310,10 @@ mod tests {
             repository_host("rest:https://u:pw@nas:8000/repo"),
             Some("nas:8000".into())
         );
+        assert_eq!(
+            repository_host("webdav:https://u:p%40w@cloud.example.com/remote.php/dav"),
+            Some("cloud.example.com".into())
+        );
         assert_eq!(repository_host("/data/test-repo"), None);
         assert_eq!(
             repository_host("s3:minio:9000/bucket").as_deref(),

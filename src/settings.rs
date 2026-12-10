@@ -119,19 +119,21 @@ impl Default for MqttSettings {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum TargetKind {
-    #[default]
-    S3,
-    /// A folder mounted into the container, e.g. a USB disk.
-    Local,
+    /// WebDAV, e.g. Nextcloud, kDrive or a Hetzner Storage Box.
+    Webdav,
     /// restic's rest-server, e.g. on a second NAS.
     Rest,
+    /// Last, as it is also what an unknown stored kind becomes.
+    #[default]
+    #[serde(other)]
+    S3,
 }
 
 impl TargetKind {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::S3 => "s3",
-            Self::Local => "local",
+            Self::Webdav => "webdav",
             Self::Rest => "rest",
         }
     }
@@ -139,7 +141,7 @@ impl TargetKind {
     pub fn parse(s: &str) -> Option<Self> {
         match s {
             "s3" => Some(Self::S3),
-            "local" => Some(Self::Local),
+            "webdav" => Some(Self::Webdav),
             "rest" => Some(Self::Rest),
             _ => None,
         }
@@ -161,8 +163,10 @@ pub struct StorageSettings {
     pub region: String,
     pub access_key_id: Option<String>,
     pub secret_access_key: Option<String>,
-    /// Absolute folder in the container.
-    pub local_path: String,
+    /// `https://host[:port]/path` without credentials.
+    pub webdav_url: String,
+    pub webdav_user: String,
+    pub webdav_password: Option<String>,
     /// `http(s)://host[:port]/path` without credentials.
     pub rest_url: String,
     pub rest_user: String,
@@ -181,7 +185,9 @@ impl std::fmt::Debug for StorageSettings {
             .field("region", &self.region)
             .field("access_key_id", &self.access_key_id)
             .field("secret_access_key", &set(&self.secret_access_key))
-            .field("local_path", &self.local_path)
+            .field("webdav_url", &self.webdav_url)
+            .field("webdav_user", &self.webdav_user)
+            .field("webdav_password", &set(&self.webdav_password))
             .field("rest_url", &self.rest_url)
             .field("rest_user", &self.rest_user)
             .field("rest_password", &set(&self.rest_password))
@@ -206,25 +212,36 @@ impl StorageSettings {
                     format!("s3:{}/{}/{path}", self.endpoint, self.bucket)
                 })
             }
-            TargetKind::Local => {
-                (self.local_path.starts_with('/')).then(|| self.local_path.clone())
-            }
-            TargetKind::Rest => {
-                let (scheme, rest) = self.rest_url.split_once("://")?;
-                let user = self.rest_user.trim();
-                Some(if user.is_empty() {
-                    format!("rest:{scheme}://{rest}")
-                } else {
-                    let pw = self.rest_password.as_deref().unwrap_or("");
-                    format!(
-                        "rest:{scheme}://{}:{}@{rest}",
-                        url_encode(user),
-                        url_encode(pw)
-                    )
-                })
-            }
+            TargetKind::Webdav => with_login(
+                "webdav",
+                &self.webdav_url,
+                &self.webdav_user,
+                self.webdav_password.as_deref(),
+            ),
+            TargetKind::Rest => with_login(
+                "rest",
+                &self.rest_url,
+                &self.rest_user,
+                self.rest_password.as_deref(),
+            ),
         }
     }
+}
+
+/// `prefix:scheme://user:password@host/path`, the login percent-encoded.
+fn with_login(prefix: &str, url: &str, user: &str, password: Option<&str>) -> Option<String> {
+    let (scheme, rest) = url.split_once("://")?;
+    let user = user.trim();
+    Some(if user.is_empty() {
+        format!("{prefix}:{scheme}://{rest}")
+    } else {
+        let pw = password.unwrap_or("");
+        format!(
+            "{prefix}:{scheme}://{}:{}@{rest}",
+            url_encode(user),
+            url_encode(pw)
+        )
+    })
 }
 
 /// Percent-encoding for the user-info part of a URL.
@@ -347,7 +364,9 @@ mod tests {
             endpoint: "https://s3.example.com".into(),
             bucket: "b".into(),
             path: "x".into(),
-            local_path: "/backup/nas".into(),
+            webdav_url: "https://dav.example.com/remote.php/dav/files/u/backup".into(),
+            webdav_user: "u".into(),
+            webdav_password: Some("app pw".into()),
             rest_url: "https://nas:8000/repo".into(),
             ..Default::default()
         };
@@ -355,8 +374,11 @@ mod tests {
             s.repository().as_deref(),
             Some("s3:https://s3.example.com/b/x")
         );
-        s.kind = TargetKind::Local;
-        assert_eq!(s.repository().as_deref(), Some("/backup/nas"));
+        s.kind = TargetKind::Webdav;
+        assert_eq!(
+            s.repository().as_deref(),
+            Some("webdav:https://u:app%20pw@dav.example.com/remote.php/dav/files/u/backup")
+        );
         s.kind = TargetKind::Rest;
         assert_eq!(
             s.repository().as_deref(),
@@ -368,6 +390,14 @@ mod tests {
             s.repository().as_deref(),
             Some("rest:https://nas:p%40ss%3Aw%2Frd@nas:8000/repo")
         );
+    }
+
+    #[test]
+    fn unknown_kind_reads_as_s3() {
+        let s: StorageSettings =
+            serde_json::from_str(r#"{"kind":"local","endpoint":"https://h","bucket":"bb"}"#)
+                .unwrap();
+        assert_eq!(s.kind, TargetKind::S3);
     }
 
     #[test]

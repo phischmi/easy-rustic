@@ -41,10 +41,11 @@ plurals and word order are up to each language.
 2. **compose.yml.** Start from [compose.yml](compose.yml): mounts, domain.
 3. `docker compose up -d`, open the page and sign in.
 4. Under **Settings → Storage target** choose the kind of target and fill in its fields:
-   - **S3 storage** (e.g. Infomaniak Swiss Backup): S3 address, bucket, access key and secret key.
-   - **Local folder** (e.g. a USB disk on the NAS): the folder as mounted into the container, e.g.
-     `/backup` for `- /volumeUSB1/usbshare/backup:/backup` in compose.yml. It must be writable by the
-     container and must not lie inside a source.
+   - **S3 storage** (Infomaniak Swiss Backup, Backblaze B2, Wasabi, Hetzner Object Storage, Cloudflare
+     R2, Scaleway, MinIO …): S3 address, bucket, access key and secret key.
+   - **WebDAV** (Nextcloud, Infomaniak kDrive, Hetzner Storage Box, pCloud …): the address including
+     the folder for the backups, e.g. `https://cloud.example.com/remote.php/dav/files/name/backup`, plus
+     user and password (an app password where the service offers one). The folder is created.
    - **REST server** ([rest-server](https://github.com/restic/rest-server), e.g. on a second NAS):
      its address, e.g. `https://nas2.example.com:8000/easy-rustic`, plus user and password if it
      requires a login. Over the internet use https only.
@@ -69,7 +70,7 @@ Docker secret instead. Secrets may also come from a file named in `<NAME>_FILE`.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `RUSTIC_REPOSITORY` | from the UI | repository: `s3:https://host/bucket/path` (as in restic), a local path, `rest:…` or `opendal:…` |
+| `RUSTIC_REPOSITORY` | from the UI | repository: `s3:https://host/bucket/path` (as in restic), `webdav:https://user:pw@host/path`, `rest:…`, a local path or `opendal:…` |
 | `RUSTIC_PASSWORD_FILE` / `RUSTIC_PASSWORD` | from the UI | repository password |
 | `AWS_ACCESS_KEY_ID_FILE` / `AWS_ACCESS_KEY_ID` | from the UI | S3 access key |
 | `AWS_SECRET_ACCESS_KEY_FILE` / `AWS_SECRET_ACCESS_KEY` | from the UI | S3 secret key |
@@ -247,7 +248,7 @@ everything; sources with the same name keep their history.
 easy-rustic needs no domain, no certificate and no access from the internet. The page loads nothing
 from outside (scripts and font are in the image), the login is checked locally, and Home Assistant is
 reached over MQTT in your network. Only the storage target is wherever you put it: an S3 provider, a
-`rest:` server, an S3 server in the LAN or a local path.
+WebDAV service, a `rest:` server or an S3 server in the LAN.
 
 Without Traefik, drop the `labels` and the `proxy` network from [compose.yml](compose.yml), publish
 the port and set the address you open in the browser:
@@ -299,6 +300,23 @@ restic mount ./mnt                                # or browse all snapshots as a
 
 restic runs on Linux, macOS and Windows ([installation](https://restic.readthedocs.io/en/stable/020_installation.html)).
 The rustic command line works the same way (`RUSTIC_REPOSITORY`, `RUSTIC_PASSWORD_FILE`).
+
+restic has no WebDAV backend of its own. For a WebDAV target use rustic with a profile
+(`rustic -P webdav snapshots`, the file `webdav.toml`):
+
+```toml
+[repository]
+repository = "opendal:webdav"
+password = "<repository password>"
+
+[repository.options]
+endpoint = "https://cloud.example.com"
+root = "/remote.php/dav/files/name/backup"
+username = "name"
+password = "<app password>"
+```
+
+or restic through rclone (`restic -r rclone:<remote>:<folder>` with a WebDAV remote in rclone).
 
 A database comes back from its dump. Restore the file, then load it into an **empty** database with
 `pg_restore` of version 18 or newer (the dumps are made by the Postgres 18 client), e.g. with the

@@ -168,8 +168,54 @@ fn throttle(mbit: u32) -> Option<String> {
     (mbit > 0).then(|| format!("{}kB,256MiB", u64::from(mbit) * 125))
 }
 
-/// Accepts restic's `s3:https://host/bucket/path` and passes everything
-/// else (local path, `rest:`, `opendal:`) to rustic unchanged.
+/// `webdav:https://user:pw@host/path` → endpoint, root, user and password
+/// for opendal; the login percent-decoded.
+fn webdav_parts(repo: &str) -> Option<(String, String, Option<String>, Option<String>)> {
+    let url = repo.strip_prefix("webdav:")?;
+    let (scheme, rest) = url.split_once("://")?;
+    let (authority, path) = rest.split_once('/').unwrap_or((rest, ""));
+    let (login, host) = match authority.rsplit_once('@') {
+        Some((l, h)) => (Some(l), h),
+        None => (None, authority),
+    };
+    let (user, password) = match login {
+        Some(l) => {
+            let (u, p) = l.split_once(':').unwrap_or((l, ""));
+            (Some(url_decode(u)), Some(url_decode(p)))
+        }
+        None => (None, None),
+    };
+    Some((
+        format!("{scheme}://{host}"),
+        format!("/{}", path.trim_matches('/')),
+        user,
+        password,
+    ))
+}
+
+fn url_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%'
+            && let Some(v) = s
+                .get(i + 1..i + 3)
+                .and_then(|h| u8::from_str_radix(h, 16).ok())
+        {
+            out.push(v);
+            i += 3;
+        } else {
+            out.push(b[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Accepts restic's `s3:https://host/bucket/path`, easy-rustic's
+/// `webdav:https://user:pw@host/path` and passes everything else (local
+/// path, `rest:`, `opendal:`) to rustic unchanged.
 fn backend_options(cfg: &RusticConfig) -> Res<BackendOptions> {
     let repo = cfg.repository.0.as_str();
     let mut options = BTreeMap::new();
@@ -194,6 +240,16 @@ fn backend_options(cfg: &RusticConfig) -> Res<BackendOptions> {
             }
         }
         "opendal:s3".to_string()
+    } else if let Some((endpoint, root, user, password)) = webdav_parts(repo) {
+        set("endpoint", &endpoint);
+        set("root", &root);
+        if let Some(u) = user {
+            set("username", &u);
+        }
+        if let Some(p) = password {
+            set("password", &p);
+        }
+        "opendal:webdav".to_string()
     } else {
         repo.to_string()
     };
@@ -719,6 +775,26 @@ mod tests {
     use std::str::FromStr;
 
     use super::*;
+
+    #[test]
+    fn webdav_address_is_split() {
+        assert_eq!(
+            webdav_parts(
+                "webdav:https://u:p%40w%3A1@dav.example.com:8443/remote.php/dav/files/u/backup/"
+            ),
+            Some((
+                "https://dav.example.com:8443".into(),
+                "/remote.php/dav/files/u/backup".into(),
+                Some("u".into()),
+                Some("p@w:1".into())
+            ))
+        );
+        assert_eq!(
+            webdav_parts("webdav:http://nas"),
+            Some(("http://nas".into(), "/".into(), None, None))
+        );
+        assert_eq!(webdav_parts("rest:http://nas"), None);
+    }
 
     #[test]
     fn throttle_option() {

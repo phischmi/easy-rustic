@@ -71,6 +71,7 @@ struct Target {
     password_env: bool,
     secret_set: bool,
     rest_password_set: bool,
+    webdav_password_set: bool,
     password_set: bool,
 }
 
@@ -92,6 +93,7 @@ impl Target {
             password_env: e.password.is_some(),
             secret_set: s.storage.secret_access_key.is_some(),
             rest_password_set: s.storage.rest_password.is_some(),
+            webdav_password_set: s.storage.webdav_password.is_some(),
             password_set: s.storage.password.is_some(),
         }
     }
@@ -192,7 +194,7 @@ fn error_text(code: &str) -> Option<String> {
         "endpoint" => t.tg_err_endpoint,
         "bucket" => t.tg_err_bucket,
         "pfad" => t.tg_err_path,
-        "ordner" => t.tg_err_local,
+        "webdav" => t.tg_err_webdav,
         "rest" => t.tg_err_rest,
         "passwort" => t.tg_err_pw,
         _ => return None,
@@ -217,7 +219,11 @@ struct StorageForm {
     #[serde(default)]
     secret_access_key: String,
     #[serde(default)]
-    local_path: String,
+    webdav_url: String,
+    #[serde(default)]
+    webdav_user: String,
+    #[serde(default)]
+    webdav_password: String,
     #[serde(default)]
     rest_url: String,
     #[serde(default)]
@@ -245,19 +251,12 @@ fn endpoint(input: &str) -> Option<String> {
     ok.then(|| format!("{scheme}://{host}"))
 }
 
-/// An absolute folder in the container without `..`; trailing slashes go.
-fn local_path(input: &str) -> Option<String> {
-    let p = input.trim();
-    let ok = p.starts_with('/') && !p.split('/').any(|c| c == "..");
-    let p = p.trim_end_matches('/');
-    (ok && !p.is_empty()).then(|| p.to_string())
-}
-
-/// `nas:8000/repo` or `https://nas:8000/repo/` → `http(s)://nas:8000/repo`.
-/// Credentials belong in their own fields, not in the address.
-fn rest_url(input: &str) -> Option<String> {
+/// `nas:8000/repo` or `https://nas:8000/repo/` → `http(s)://nas:8000/repo`,
+/// `default` being the scheme when none is given. Credentials belong in
+/// their own fields, not in the address.
+fn http_url(input: &str, default: &str) -> Option<String> {
     let u = input.trim().trim_end_matches('/');
-    let (scheme, rest) = u.split_once("://").unwrap_or(("http", u));
+    let (scheme, rest) = u.split_once("://").unwrap_or((default, u));
     let host = rest.split('/').next().unwrap_or("");
     let ok = matches!(scheme, "http" | "https")
         && !host.is_empty()
@@ -302,16 +301,16 @@ async fn save_storage(
         return Ok(failed("passwort"));
     }
     let kind = crate::settings::TargetKind::parse(&f.kind).unwrap_or_default();
-    let local = match f.local_path.trim() {
+    let webdav = match f.webdav_url.trim() {
         "" => String::new(),
-        x => match local_path(x) {
-            Some(p) => p,
-            None => return Ok(failed("ordner")),
+        x => match http_url(x, "https") {
+            Some(u) => u,
+            None => return Ok(failed("webdav")),
         },
     };
     let rest = match f.rest_url.trim() {
         "" => String::new(),
-        x => match rest_url(x) {
+        x => match http_url(x, "http") {
             Some(u) => u,
             None => return Ok(failed("rest")),
         },
@@ -321,7 +320,11 @@ async fn save_storage(
         .update(|s| {
             let t = &mut s.storage;
             t.kind = kind;
-            t.local_path = local;
+            t.webdav_url = webdav;
+            t.webdav_user = f.webdav_user.trim().to_string();
+            if !f.webdav_password.is_empty() {
+                t.webdav_password = Some(f.webdav_password);
+            }
             t.rest_url = rest;
             t.rest_user = f.rest_user.trim().to_string();
             if !f.rest_password.is_empty() {
@@ -688,21 +691,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn folder_and_rest_addresses() {
-        assert_eq!(local_path("/backup/nas/").as_deref(), Some("/backup/nas"));
-        assert_eq!(local_path("backup"), None);
-        assert_eq!(local_path("/backup/../etc"), None);
-        assert_eq!(local_path("/"), None);
+    fn webdav_and_rest_addresses() {
         assert_eq!(
-            rest_url("nas:8000/repo/").as_deref(),
+            http_url("nas:8000/repo/", "http").as_deref(),
             Some("http://nas:8000/repo")
         );
         assert_eq!(
-            rest_url("https://nas.local:8000").as_deref(),
+            http_url("dav.example.com/remote.php/dav", "https").as_deref(),
+            Some("https://dav.example.com/remote.php/dav")
+        );
+        assert_eq!(
+            http_url("https://nas.local:8000", "http").as_deref(),
             Some("https://nas.local:8000")
         );
-        assert_eq!(rest_url("https://u:p@nas:8000/"), None);
-        assert_eq!(rest_url("ftp://nas"), None);
+        assert_eq!(http_url("https://u:p@nas:8000/", "http"), None);
+        assert_eq!(http_url("ftp://nas", "http"), None);
+        assert_eq!(http_url("https://nas/a/../b", "http"), None);
     }
 
     #[test]

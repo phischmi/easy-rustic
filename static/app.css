@@ -422,7 +422,7 @@ input.toggle:disabled { opacity: .5; cursor: not-allowed; }
 .tg-fields { display: flex; flex-direction: column; gap: 18px; }
 .form:has(input[name="kind"]:checked) .tg-fields { display: none; }
 .form:has(input[name="kind"][value="s3"]:checked) .tg-s3,
-.form:has(input[name="kind"][value="local"]:checked) .tg-local,
+.form:has(input[name="kind"][value="webdav"]:checked) .tg-webdav,
 .form:has(input[name="kind"][value="rest"]:checked) .tg-rest { display: flex; }
 
 /* Narrow screens: navigation on top, cards in one column */
