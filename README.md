@@ -284,9 +284,9 @@ reloaded once so the cookie is sent, which saves you a second sign-in.
 a new feature release (0.6) only when you change the tag. Releases and their changes are listed on the
 GitHub releases page and in `CHANGELOG.md`.
 
-To try unreleased changes, use the tag `:dev`: it is built from the latest push to a `claude/*` branch
-(amd64 only) and fetched with `docker compose pull && docker compose up -d`. Switch back to `:0.5`
-afterwards; `:dev` can be overwritten by any branch at any time.
+To try unreleased changes, use the tag `:dev`: it is built on demand from a branch (Actions → CI → "Run
+workflow", amd64 only) and fetched with `docker compose pull && docker compose up -d`. Switch back to `:0.5`
+afterwards; `:dev` is overwritten by the next such build.
 
 ## Emergency restore without easy-rustic
 
