@@ -17,6 +17,8 @@ async fn app() -> (axum::Router, tempfile::TempDir) {
 
 fn form(uri: &str, body: &str) -> Request<Body> {
     Request::post(uri)
+        // These tests check the German texts; English is the default.
+        .header(header::ACCEPT_LANGUAGE, "de")
         .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
         .header("sec-fetch-site", "same-origin")
         .body(Body::from(body.to_string()))
@@ -79,7 +81,12 @@ async fn pages_need_login() {
     let (app, _t) = app().await;
     let resp = app
         .clone()
-        .oneshot(Request::get("/").body(Body::empty()).unwrap())
+        .oneshot(
+            Request::get("/")
+                .header(header::ACCEPT_LANGUAGE, "de")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
     assert_eq!(resp.status(), StatusCode::SEE_OTHER);
@@ -108,6 +115,7 @@ async fn overview_after_login() {
         .clone()
         .oneshot(
             Request::get("/")
+                .header(header::ACCEPT_LANGUAGE, "de")
                 .header(header::COOKIE, format!("{cookie}; theme=dark"))
                 .body(Body::empty())
                 .unwrap(),
@@ -136,6 +144,8 @@ async fn cross_site_posts_are_blocked() {
 
 fn get(uri: &str, cookie: &str) -> Request<Body> {
     Request::get(uri)
+        // These tests check the German texts; English is the default.
+        .header(header::ACCEPT_LANGUAGE, "de")
         .header(header::COOKIE, cookie)
         .body(Body::empty())
         .unwrap()
@@ -162,16 +172,16 @@ async fn m2_pages_render() {
     let (app, _t) = app().await;
     let c = login(&app).await;
     for p in [
-        "/quellen",
-        "/quellen/neu",
-        "/quellen/ordner",
-        "/einstellungen",
+        "/sources",
+        "/sources/new",
+        "/sources/folders",
+        "/settings",
         "/home-assistant",
-        "/verlauf",
-        "/fragmente/speicher",
-        "/zurueckholen",
-        "/aufbewahrung",
-        "/aufbewahrung?vorlage=2&d=3",
+        "/history",
+        "/fragments/storage",
+        "/restore",
+        "/retention",
+        "/retention?preset=2&d=3",
     ] {
         let resp = app.clone().oneshot(get(p, &c)).await.unwrap();
         assert_eq!(resp.status(), StatusCode::OK, "{p}");
@@ -189,7 +199,7 @@ async fn sources_stay_inside_the_mounted_root() {
     let resp = app
         .clone()
         .oneshot(authed_form(
-            "/quellen/neu",
+            "/sources/new",
             "name=Etc&path=%2Fetc&enabled=1",
             &c,
         ))
@@ -202,19 +212,19 @@ async fn sources_stay_inside_the_mounted_root() {
     let resp = app
         .clone()
         .oneshot(authed_form(
-            "/quellen/neu",
+            "/sources/new",
             &format!("name=Fotos&path={path}&enabled=1"),
             &c,
         ))
         .await
         .unwrap();
     assert_eq!(resp.status(), StatusCode::SEE_OTHER);
-    let list = body(app.clone().oneshot(get("/quellen", &c)).await.unwrap()).await;
+    let list = body(app.clone().oneshot(get("/sources", &c)).await.unwrap()).await;
     assert!(list.contains("Fotos") && list.contains("1 Quelle"));
 
     let browse = body(
         app.clone()
-            .oneshot(get(&format!("/quellen/ordner?pfad={path}"), &c))
+            .oneshot(get(&format!("/sources/folders?path={path}"), &c))
             .await
             .unwrap(),
     )
@@ -222,7 +232,7 @@ async fn sources_stay_inside_the_mounted_root() {
     assert!(browse.contains("2026"));
     let escape = body(
         app.clone()
-            .oneshot(get("/quellen/ordner?pfad=%2Fetc", &c))
+            .oneshot(get("/sources/folders?path=%2Fetc", &c))
             .await
             .unwrap(),
     )
@@ -237,27 +247,21 @@ async fn mqtt_password_is_never_shown() {
     let resp = app
         .clone()
         .oneshot(authed_form(
-            "/einstellungen/mqtt",
+            "/settings/mqtt",
             "host=192.168.1.10&port=1883&username=rustic&password=geheim-123",
             &c,
         ))
         .await
         .unwrap();
     assert_eq!(resp.status(), StatusCode::SEE_OTHER);
-    let page = body(
-        app.clone()
-            .oneshot(get("/einstellungen", &c))
-            .await
-            .unwrap(),
-    )
-    .await;
+    let page = body(app.clone().oneshot(get("/settings", &c)).await.unwrap()).await;
     assert!(page.contains("gesetzt ✓") && page.contains("192.168.1.10"));
     assert!(!page.contains("geheim-123"));
 
     let resp = app
         .clone()
         .oneshot(authed_form(
-            "/einstellungen/zeitplan",
+            "/settings/schedule",
             "mode=custom&cron=kaputt",
             &c,
         ))
@@ -267,7 +271,7 @@ async fn mqtt_password_is_never_shown() {
         resp.headers()[header::LOCATION]
             .to_str()
             .unwrap()
-            .contains("fehler")
+            .contains("error")
     );
 }
 
@@ -278,7 +282,7 @@ async fn rules_accept_empty_numbers() {
     let resp = app
         .clone()
         .oneshot(authed_form(
-            "/home-assistant/regeln",
+            "/home-assistant/rules",
             "no_backup=1&no_backup_hours=&storage=1&storage_pct=300",
             &c,
         ))
@@ -291,45 +295,44 @@ async fn rules_accept_empty_numbers() {
 async fn bandwidth_limit_is_validated() {
     let (app, _t) = app().await;
     let c = login(&app).await;
-    let post = |v: &str| authed_form("/einstellungen/bandbreite", &format!("mbit={v}"), &c);
+    let post = |v: &str| authed_form("/settings/bandwidth", &format!("mbit={v}"), &c);
     let resp = app.clone().oneshot(post("20")).await.unwrap();
     assert!(
         resp.headers()[header::LOCATION]
             .to_str()
             .unwrap()
-            .contains("gespeichert")
+            .contains("saved")
     );
-    let page = body(
-        app.clone()
-            .oneshot(get("/einstellungen", &c))
-            .await
-            .unwrap(),
-    )
-    .await;
+    let page = body(app.clone().oneshot(get("/settings", &c)).await.unwrap()).await;
     assert!(page.contains("value=\"20\""));
     let resp = app.clone().oneshot(post("schnell")).await.unwrap();
     assert!(
         resp.headers()[header::LOCATION]
             .to_str()
             .unwrap()
-            .contains("fehler=bandbreite")
+            .contains("error=bandwidth")
     );
     let resp = app.clone().oneshot(post("")).await.unwrap();
     assert!(
         resp.headers()[header::LOCATION]
             .to_str()
             .unwrap()
-            .contains("gespeichert")
+            .contains("saved")
     );
-    let page = body(
-        app.clone()
-            .oneshot(get("/einstellungen", &c))
-            .await
-            .unwrap(),
-    )
-    .await;
+    let page = body(app.clone().oneshot(get("/settings", &c)).await.unwrap()).await;
     assert!(page.contains("placeholder=\"unbegrenzt\""));
     assert!(!page.contains("value=\"20\""));
+}
+
+#[tokio::test]
+async fn english_without_a_language_preference() {
+    let (app, _t) = app().await;
+    let resp = app
+        .clone()
+        .oneshot(Request::get("/login").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert!(body(resp).await.contains(r#"<html lang="en""#));
 }
 
 #[tokio::test]
@@ -350,7 +353,7 @@ async fn pages_are_english_on_request() {
     let session = login(&app).await;
     let resp = app
         .clone()
-        .oneshot(authed_form("/sprache", "lang=en", &session))
+        .oneshot(authed_form("/lang", "lang=en", &session))
         .await
         .unwrap();
     assert_eq!(resp.status(), StatusCode::SEE_OTHER);
@@ -361,15 +364,15 @@ async fn pages_are_english_on_request() {
     let words = [" und ", " der ", " die ", " das ", "Quelle", "Speicher"];
     for p in [
         "/",
-        "/quellen",
-        "/quellen/neu",
-        "/quellen/ordner",
-        "/einstellungen",
+        "/sources",
+        "/sources/new",
+        "/sources/folders",
+        "/settings",
         "/home-assistant",
-        "/verlauf",
-        "/fragmente/speicher",
-        "/zurueckholen",
-        "/aufbewahrung",
+        "/history",
+        "/fragments/storage",
+        "/restore",
+        "/retention",
     ] {
         let resp = app.clone().oneshot(get(p, &c)).await.unwrap();
         assert_eq!(resp.status(), StatusCode::OK, "{p}");
@@ -399,27 +402,24 @@ async fn storage_target_is_set_up_in_the_ui() {
     let c = login(&app).await;
     let home = body(app.clone().oneshot(get("/", &c)).await.unwrap()).await;
     assert!(home.contains("Noch kein Speicherziel"), "{home}");
-    assert!(home.contains("/einstellungen#speicherziel"));
+    assert!(home.contains("/settings#storage"));
 
     let resp = app
         .clone()
         .oneshot(authed_form(
-            "/einstellungen/speicherziel",
+            "/settings/storage",
             "endpoint=s3.example.com&bucket=sb_project_SBI-1&path=x",
             &c,
         ))
         .await
         .unwrap();
-    assert_eq!(
-        resp.headers()[header::LOCATION],
-        "/einstellungen?fehler=bucket"
-    );
+    assert_eq!(resp.headers()[header::LOCATION], "/settings?error=bucket");
 
     let form = "endpoint=https%3A%2F%2Fs3.example.com%2F&bucket=backup&path=%2Fnas%2F\
                 &access_key_id=AKID&secret_access_key=geheim-s3&password=";
     let resp = app
         .clone()
-        .oneshot(authed_form("/einstellungen/speicherziel", form, &c))
+        .oneshot(authed_form("/settings/storage", form, &c))
         .await
         .unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
@@ -440,7 +440,7 @@ async fn storage_target_is_set_up_in_the_ui() {
     let resp = app
         .clone()
         .oneshot(authed_form(
-            "/einstellungen/speicherziel",
+            "/settings/storage",
             "endpoint=s3.example.com&bucket=backup&path=nas&access_key_id=AKID",
             &c,
         ))
@@ -448,7 +448,7 @@ async fn storage_target_is_set_up_in_the_ui() {
         .unwrap();
     assert_eq!(resp.status(), StatusCode::SEE_OTHER);
     assert_eq!(s.settings.get().storage, stored);
-    let page = body(app.oneshot(get("/einstellungen", &c)).await.unwrap()).await;
+    let page = body(app.oneshot(get("/settings", &c)).await.unwrap()).await;
     assert!(!page.contains(&pw) && !page.contains("geheim-s3"));
     assert!(page.contains(r#"value="AKID""#));
 }
@@ -460,10 +460,7 @@ async fn backup_without_target_leads_to_the_form() {
     let app = easy_rustic::web::router(s.clone());
     let c = login(&app).await;
     let resp = app.oneshot(authed_form("/backup", "", &c)).await.unwrap();
-    assert_eq!(
-        resp.headers()[header::LOCATION],
-        "/einstellungen#speicherziel"
-    );
+    assert_eq!(resp.headers()[header::LOCATION], "/settings#storage");
     assert_eq!(easy_rustic::db::jobs::queued_count(&s.db).await.unwrap(), 0);
 }
 

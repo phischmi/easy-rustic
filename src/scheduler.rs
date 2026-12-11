@@ -152,9 +152,12 @@ mod tests {
 
     #[test]
     fn describes_daily_schedules() {
-        assert_eq!(describe("0 2 * * *"), "jede Nacht um 02:00 Uhr");
-        assert_eq!(describe("30 19 * * *"), "täglich um 19:30 Uhr");
-        assert_eq!(describe("0 3 * * 0"), "nach Zeitplan „0 3 * * 0“");
+        // Checks the German texts; the default language is English.
+        crate::i18n::Lang::De.with(|| {
+            assert_eq!(describe("0 2 * * *"), "jede Nacht um 02:00 Uhr");
+            assert_eq!(describe("30 19 * * *"), "täglich um 19:30 Uhr");
+            assert_eq!(describe("0 3 * * 0"), "nach Zeitplan „0 3 * * 0“");
+        })
     }
 
     #[test]

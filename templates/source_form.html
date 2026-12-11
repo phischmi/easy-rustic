@@ -5,13 +5,13 @@
 <header class="page-head">
   <div>
     <h1>{% if source.id == 0 %}{{ t.src_add }}{% else %}{{ source.name }}{% endif %}</h1>
-    <p class="muted"><a href="/quellen">{{ t.src_back }}</a></p>
+    <p class="muted"><a href="/sources">{{ t.src_back }}</a></p>
   </div>
 </header>
 
 {% if let Some(e) = error %}<p class="alert" role="alert">{{ e }}</p>{% endif %}
 
-<form class="card form" method="post" action="{% if source.id == 0 %}/quellen/neu{% else %}/quellen/{{ source.id }}{% endif %}">
+<form class="card form" method="post" action="{% if source.id == 0 %}/sources/new{% else %}/sources/{{ source.id }}{% endif %}">
   <label class="field">
     <span>{{ t.name }}</span>
     <input name="name" value="{{ source.name }}" required maxlength="80" autocomplete="off">
@@ -24,7 +24,7 @@
     <label for="path">{{ t.folder }}</label>
     <input id="path" name="path" value="{{ source.path }}" required autocomplete="off" spellcheck="false">
     <span class="hint">{{ t.src_pick_hint }} {{ root }}.</span>
-    <div id="browser" class="browser" hx-get="/quellen/ordner?pfad={{ source.path|urlencode }}" hx-trigger="load" aria-live="polite">
+    <div id="browser" class="browser" hx-get="/sources/folders?path={{ source.path|urlencode }}" hx-trigger="load" aria-live="polite">
       <p class="muted small">{{ t.src_loading }}</p>
     </div>
   </div>
@@ -53,7 +53,7 @@
   <label class="field">
     <span>{{ t.src_excludes_label }}</span>
     <textarea name="excludes" rows="4" spellcheck="false" placeholder="*.tmp&#10;**/Cache">{{ source.excludes }}</textarea>
-    <span class="hint">{{ t.src_excludes_hint }} {{ t.patterns_hint|safe }} {{ t.src_global_before }} <a href="/einstellungen#ausnahmen">{{ t.nav_settings }}</a> {{ t.src_global_after }}{% if !global_excludes.is_empty() %}: <code>{{ global_excludes }}</code>{% endif %}.</span>
+    <span class="hint">{{ t.src_excludes_hint }} {{ t.patterns_hint|safe }} {{ t.src_global_before }} <a href="/settings#excludes">{{ t.nav_settings }}</a> {{ t.src_global_after }}{% if !global_excludes.is_empty() %}: <code>{{ global_excludes }}</code>{% endif %}.</span>
   </label>
   {% endif %}
 
@@ -64,7 +64,7 @@
 
   <div class="form-actions">
     <button class="primary" type="submit">{{ t.save }}</button>
-    {% if source.id != 0 && !source.is_postgres() %}<a class="button danger-link" href="/quellen/{{ source.id }}/entfernen">{{ t.src_remove }}</a>{% endif %}
+    {% if source.id != 0 && !source.is_postgres() %}<a class="button danger-link" href="/sources/{{ source.id }}/remove">{{ t.src_remove }}</a>{% endif %}
   </div>
 </form>
 {% endblock %}

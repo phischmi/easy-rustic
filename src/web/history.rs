@@ -1,4 +1,4 @@
-//! Verlauf: every job with its result.
+//! History: every job with its result.
 
 use askama::Template;
 use axum::{
@@ -16,7 +16,7 @@ use crate::{
 };
 
 pub fn routes() -> Router<AppState> {
-    Router::new().route("/verlauf", get(page))
+    Router::new().route("/history", get(page))
 }
 
 pub struct Row {

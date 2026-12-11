@@ -303,7 +303,7 @@ pub static TR: Tr = Tr {
     rs_no_folder: "Diesen Ordner gibt es in diesem Stand nicht.",
     rs_source: "Quelle",
     rs_intro: "Wähle einen Zeitpunkt, such die Datei und hol sie dir zurück. Deine aktuellen Daten bleiben unangetastet.",
-    rs_started_where: "Den Fortschritt siehst du in der <a href=\"/\">Übersicht</a>, das Ergebnis im <a href=\"/verlauf\">Verlauf</a>.",
+    rs_started_where: "Den Fortschritt siehst du in der <a href=\"/\">Übersicht</a>, das Ergebnis im <a href=\"/history\">Verlauf</a>.",
     rs_step_point: "Zeitpunkt wählen",
     rs_points: "Zeitpunkte",
     rs_step_find: "Datei finden",

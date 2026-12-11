@@ -33,7 +33,7 @@ pub fn routes() -> Router<AppState> {
         .route("/events", get(events))
         .route("/backup", post(backup_now))
         .route("/repo/init", post(repo_init))
-        .route("/fragmente/speicher", get(storage_box))
+        .route("/fragments/storage", get(storage_box))
 }
 
 /// Frame around every page: navigation and storage summary.
@@ -163,7 +163,7 @@ async fn status_view(s: &AppState, live: &Live) -> AppResult<StatusView> {
     match s.queue.repo_state() {
         RepoState::NotConfigured => {
             let mut v = StatusView::new("info", t.st_no_target, t.st_no_target_text);
-            v.link = Some((t.st_enter_target, "/einstellungen#speicherziel"));
+            v.link = Some((t.st_enter_target, "/settings#storage"));
             return Ok(v);
         }
         RepoState::Missing => {
@@ -482,11 +482,11 @@ async fn backup_now(State(s): State<AppState>, headers: HeaderMap) -> AppResult<
             let mut r = axum::http::StatusCode::NO_CONTENT.into_response();
             r.headers_mut().insert(
                 "hx-redirect",
-                axum::http::HeaderValue::from_static("/einstellungen#speicherziel"),
+                axum::http::HeaderValue::from_static("/settings#storage"),
             );
             r
         } else {
-            Redirect::to("/einstellungen#speicherziel").into_response()
+            Redirect::to("/settings#storage").into_response()
         });
     }
     if matches!(s.queue.repo_state(), RepoState::Error(_)) {
@@ -513,26 +513,32 @@ mod tests {
 
     #[test]
     fn forecast_needs_a_week() {
-        assert_eq!(forecast(&[], 100), "Prognose ab 7 Tagen Verlauf");
-        assert_eq!(
-            forecast(&[(0, 10), (3 * DAY, 11)], 100),
-            "Prognose ab 7 Tagen Verlauf"
-        );
+        // Checks the German texts; the default language is English.
+        crate::i18n::Lang::De.with(|| {
+            assert_eq!(forecast(&[], 100), "Prognose ab 7 Tagen Verlauf");
+            assert_eq!(
+                forecast(&[(0, 10), (3 * DAY, 11)], 100),
+                "Prognose ab 7 Tagen Verlauf"
+            );
+        })
     }
 
     #[test]
     fn forecast_linear() {
-        // 1 GB per day, 300 GB free → about 10 months.
-        let h: Vec<(i64, i64)> = (0..=10)
-            .map(|d| (d * DAY, 200_000_000_000 + d * 1_000_000_000))
-            .collect();
-        assert_eq!(forecast(&h, 510_000_000_000), "reicht noch ca. 10 Monate");
-        let flat: Vec<(i64, i64)> = (0..=10).map(|d| (d * DAY, 5)).collect();
-        assert_eq!(forecast(&flat, 100), "Speicherbedarf wächst derzeit nicht");
-        assert_eq!(
-            forecast(&[(0, 100), (8 * DAY, 120)], 110),
-            "Kontingent ist ausgeschöpft"
-        );
+        // Checks the German texts; the default language is English.
+        crate::i18n::Lang::De.with(|| {
+            // 1 GB per day, 300 GB free → about 10 months.
+            let h: Vec<(i64, i64)> = (0..=10)
+                .map(|d| (d * DAY, 200_000_000_000 + d * 1_000_000_000))
+                .collect();
+            assert_eq!(forecast(&h, 510_000_000_000), "reicht noch ca. 10 Monate");
+            let flat: Vec<(i64, i64)> = (0..=10).map(|d| (d * DAY, 5)).collect();
+            assert_eq!(forecast(&flat, 100), "Speicherbedarf wächst derzeit nicht");
+            assert_eq!(
+                forecast(&[(0, 100), (8 * DAY, 120)], 110),
+                "Kontingent ist ausgeschöpft"
+            );
+        })
     }
 
     #[test]

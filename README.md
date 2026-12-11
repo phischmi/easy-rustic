@@ -16,13 +16,14 @@ every commit: restic verifies and restores what easy-rustic wrote.
 > restoring files (browse, search, download, ZIP), retention with a weekly cleanup, the storage limit
 > and configuration export/import. Next up: Postgres dumps and automatic restore tests (M4).
 
-The UI is in German and English.
+The UI is in English and German.
 
 ## Languages
 
-Each browser picks its own language: the switch at the bottom of the sidebar, otherwise the browser's
-language, otherwise German. Texts sent to Home Assistant (entity names, problem messages) use the
-language set under **Settings → Home Assistant (MQTT)**; the entity ids stay the same in every language.
+Each browser picks its own language: the language switch in the top bar, otherwise the browser's
+language, otherwise English. Texts sent to Home Assistant (entity names, problem messages) use the
+language set under **Settings → Home Assistant (MQTT)** (English unless changed); the entity ids stay the
+same in every language.
 
 To add a language, copy `src/i18n/en.rs`, translate it and add a variant to `Lang` in
 `src/i18n/mod.rs`. A missing text is a compile error. Texts with numbers or names are functions, so
@@ -114,8 +115,8 @@ capabilities except `DAC_READ_SEARCH`, `CHOWN` and `FOWNER` and sets `no-new-pri
 ## NAS snapshots
 
 Backing up a live folder can catch files mid-change. UGOS makes daily btrfs snapshots, which don't
-change. Point a source at the folder that holds them and tick **Der Ordner enthält die täglichen
-Snapshots der NAS**: each backup then takes the newest snapshot (plus an optional subfolder such as
+change. Point a source at the folder that holds them and tick **The folder holds the NAS's daily
+snapshots**: each backup then takes the newest snapshot (plus an optional subfolder such as
 `Fotos`). It is recorded under the folder's fixed path, so every backup builds on the previous one
 even though the snapshot's name changes daily. "Newest" means the highest name in natural order
 (dates and counters sort correctly); the form shows which one that is. If no new snapshot appears
@@ -171,7 +172,7 @@ container stops, the entities show as unavailable.
 
 **Restore files** shows one point in time per day. Pick one, open folders or search by name (the
 file list of a state is read once and kept in the database), tick files or folders and press
-**Zurückholen**. They go into a new folder below `/restore`, e.g.
+**Restore**. They go into a new folder below `/restore`, e.g.
 `/restore/2026-12-09_1430/sources/volume1/Fotos/…`; nothing is ever overwritten. A single file can be
 downloaded directly, a folder as a ZIP. Restoring to the original place comes later.
 

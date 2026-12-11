@@ -35,6 +35,8 @@ const DAY: i64 = 86_400;
 
 fn form(uri: &str, body: &str, cookie: Option<&str>) -> Request<Body> {
     let mut r = Request::post(uri)
+        // These tests check the German texts; English is the default.
+        .header(header::ACCEPT_LANGUAGE, "de")
         .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
         .header("sec-fetch-site", "same-origin");
     if let Some(c) = cookie {
@@ -45,6 +47,7 @@ fn form(uri: &str, body: &str, cookie: Option<&str>) -> Request<Body> {
 
 fn get(uri: &str, cookie: &str) -> Request<Body> {
     Request::get(uri)
+        .header(header::ACCEPT_LANGUAGE, "de")
         .header(header::COOKIE, cookie)
         .body(Body::empty())
         .unwrap()
@@ -148,10 +151,10 @@ async fn restore_a_deleted_file_through_the_ui() {
     let app = easy_rustic::web::router(state.clone());
     let c = login(&app).await;
     let started = Instant::now();
-    let page = text(app.clone().oneshot(get("/zurueckholen", &c)).await.unwrap()).await;
+    let page = text(app.clone().oneshot(get("/restore", &c)).await.unwrap()).await;
     assert!(page.contains("Dokumente"), "{page}");
-    let stand = page
-        .split("stand=")
+    let at = page
+        .split("at=")
         .nth(1)
         .unwrap()
         .split(['&', '"'])
@@ -160,7 +163,7 @@ async fn restore_a_deleted_file_through_the_ui() {
         .to_string();
 
     // Search; the file list is built on first use.
-    let url = format!("/zurueckholen/liste?stand={stand}&pfad=&q=rechnung");
+    let url = format!("/restore/list?at={at}&path=&q=rechnung");
     let list = loop {
         let l = text(app.clone().oneshot(get(&url, &c)).await.unwrap()).await;
         if !l.contains("wird geladen") {
@@ -170,7 +173,7 @@ async fn restore_a_deleted_file_through_the_ui() {
         tokio::time::sleep(Duration::from_millis(200)).await;
     };
     let value = list
-        .split("name=\"auswahl\" value=\"")
+        .split("name=\"selected\" value=\"")
         .nth(1)
         .expect("search finds the file")
         .split('"')
@@ -185,7 +188,7 @@ async fn restore_a_deleted_file_through_the_ui() {
     let dl = app
         .clone()
         .oneshot(get(
-            &format!("/zurueckholen/download?snap={snap}&pfad={}", enc(path)),
+            &format!("/restore/download?snap={snap}&path={}", enc(path)),
             &c,
         ))
         .await
@@ -197,8 +200,8 @@ async fn restore_a_deleted_file_through_the_ui() {
     let resp = app
         .clone()
         .oneshot(form(
-            "/zurueckholen",
-            &format!("stand={stand}&pfad=&auswahl={}", enc(&value)),
+            "/restore",
+            &format!("at={at}&path=&selected={}", enc(&value)),
             Some(&c),
         ))
         .await
@@ -262,7 +265,7 @@ async fn configuration_round_trip() {
 
     let exported = text(
         app.clone()
-            .oneshot(get("/einstellungen/export", &c))
+            .oneshot(get("/settings/export", &c))
             .await
             .unwrap(),
     )
@@ -284,13 +287,14 @@ async fn configuration_round_trip() {
 
     let boundary = "XyZ";
     let body = format!(
-        "--{boundary}\r\nContent-Disposition: form-data; name=\"datei\"; filename=\"c.toml\"\r\n\
+        "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"c.toml\"\r\n\
          Content-Type: text/plain\r\n\r\n{changed}\r\n--{boundary}--\r\n"
     );
     let preview = app
         .clone()
         .oneshot(
-            Request::post("/einstellungen/import")
+            Request::post("/settings/import")
+                .header(header::ACCEPT_LANGUAGE, "de")
                 .header(header::COOKIE, &c)
                 .header("sec-fetch-site", "same-origin")
                 .header(
@@ -313,7 +317,7 @@ async fn configuration_round_trip() {
     let resp = app
         .clone()
         .oneshot(form(
-            "/einstellungen/import/anwenden",
+            "/settings/import/apply",
             &format!("toml={}", enc(&changed)),
             Some(&c),
         ))
@@ -333,7 +337,7 @@ async fn configuration_round_trip() {
     let resp = app
         .clone()
         .oneshot(form(
-            "/einstellungen/import/anwenden",
+            "/settings/import/apply",
             &format!("toml={}", enc(&bad)),
             Some(&c),
         ))

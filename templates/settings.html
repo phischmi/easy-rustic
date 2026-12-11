@@ -12,13 +12,13 @@
 {% if let Some(e) = error %}<p class="alert" role="alert">{{ e }}</p>{% endif %}
 {% if let Some(what) = saved %}<p class="notice" role="status">{% if what == "import" %}{{ t.set_imported }}{% else %}{{ t.saved }}{% endif %}</p>{% endif %}
 
-<section class="card stack" id="speicherziel">
+<section class="card stack" id="storage">
   <div class="card-head">
     <h2>{{ t.storage_target }}</h2>
     <span class="pill tone-{{ target.state.1 }}">{{ target.state.0 }}</span>
   </div>
   <p class="muted">{{ t.tg_intro }}</p>
-  <form class="form" method="post" action="/einstellungen/speicherziel">
+  <form class="form" method="post" action="/settings/storage">
     {% if target.repo_env %}<p class="hint">{{ t.tg_repo_env|safe }}</p>{% endif %}
     <fieldset class="field">
       <legend>{{ t.tg_kind }}</legend>
@@ -119,7 +119,7 @@
       </div>
       <div class="form-actions">
         <span class="hint grow">{{ t.tg_sftp_hostkey }}</span>
-        {% if !s.storage.sftp_host.is_empty() %}<button class="secondary" type="submit" formaction="/einstellungen/server-schluessel">{{ t.tg_sftp_forget }}</button>{% endif %}
+        {% if !s.storage.sftp_host.is_empty() %}<button class="secondary" type="submit" formaction="/settings/host-key">{{ t.tg_sftp_forget }}</button>{% endif %}
       </div>
     </div>
     <div class="tg-fields tg-rest">
@@ -159,7 +159,7 @@
     <span class="pill tone-{{ connection.1 }}">{{ connection.0 }}</span>
   </div>
   <p class="muted">{{ t.set_mqtt_intro }}</p>
-  <form class="form" method="post" action="/einstellungen/mqtt">
+  <form class="form" method="post" action="/settings/mqtt">
     <div class="form-row">
       <label class="field grow">
         <span>{{ t.set_broker }}</span>
@@ -206,10 +206,10 @@
   </form>
 </section>
 
-<section class="card stack" id="zeitplan">
+<section class="card stack" id="schedule">
   <h2>{{ t.set_schedule }}</h2>
   <p class="muted">{{ next_run }}</p>
-  <form class="form" method="post" action="/einstellungen/zeitplan">
+  <form class="form" method="post" action="/settings/schedule">
     <label class="check">
       <input type="radio" name="mode" value="daily" {% if !custom %}checked{% endif %}>
       <span>{{ t.set_daily_at }} <input class="inline" type="time" name="time" value="{{ daily_time }}" aria-label="{{ t.set_time }}"> {{ t.set_oclock }}</span>
@@ -227,7 +227,7 @@
   <div class="card-head"><h2>{{ t.rt_title }}</h2>{% if let Some((text, tone)) = test_last %}<span class="pill tone-{{ tone }}">{{ text }}</span>{% endif %}</div>
   <p class="muted">{{ t.rt_intro }}</p>
   <p class="muted small">{{ test_next }}</p>
-  <form class="form" method="post" action="/einstellungen/restore-test">
+  <form class="form" method="post" action="/settings/restore-test">
     <label class="field">
       <span>{{ t.set_cron }}</span>
       <input class="mono" name="cron" value="{{ s.restore_test_schedule }}" placeholder="0 5 1 * *" spellcheck="false">
@@ -235,15 +235,15 @@
     <p class="hint">{{ t.rt_hint }}</p>
     <div class="form-actions">
       <button class="primary" type="submit">{{ t.save }}</button>
-      <button class="secondary" type="submit" formaction="/einstellungen/restore-test/jetzt">{{ t.rt_now }}</button>
+      <button class="secondary" type="submit" formaction="/settings/restore-test/now">{{ t.rt_now }}</button>
     </div>
   </form>
 </section>
 
-<section class="card stack" id="bandbreite">
+<section class="card stack" id="bandwidth">
   <h2>{{ t.set_bandwidth }}</h2>
   <p class="muted">{{ t.set_bandwidth_intro }}</p>
-  <form class="form" method="post" action="/einstellungen/bandbreite">
+  <form class="form" method="post" action="/settings/bandwidth">
     <label class="field">
       <span>{{ t.set_at_most }}</span>
       <input class="inline" type="number" name="mbit" min="1" step="1" inputmode="numeric" value="{% if s.bandwidth_mbit > 0 %}{{ s.bandwidth_mbit }}{% endif %}" placeholder="{{ t.set_unlimited }}">
@@ -253,10 +253,10 @@
   </form>
 </section>
 
-<section class="card stack" id="luecken">
+<section class="card stack" id="gaps">
   <h2>{{ t.set_gaps }}</h2>
   <p class="muted">{{ t.set_gaps_intro }}</p>
-  <form class="form" method="post" action="/einstellungen/luecken">
+  <form class="form" method="post" action="/settings/gaps">
     <label class="field">
       <span>{{ t.set_one_path }}</span>
       <textarea name="gaps" rows="3" spellcheck="false" placeholder="/sources/volume1/vm">{{ gaps }}</textarea>
@@ -265,10 +265,10 @@
   </form>
 </section>
 
-<section class="card stack" id="ausnahmen">
+<section class="card stack" id="excludes">
   <h2>{{ t.set_excludes }}</h2>
   <p class="muted">{{ t.set_excludes_intro }}</p>
-  <form class="form" method="post" action="/einstellungen/ausnahmen">
+  <form class="form" method="post" action="/settings/excludes">
     <label class="field">
       <span>{{ t.set_one_pattern }}</span>
       <textarea name="excludes" rows="4" spellcheck="false" placeholder=".DS_Store&#10;**/@eaDir">{{ excludes }}</textarea>
@@ -278,14 +278,14 @@
   </form>
 </section>
 
-<section class="card stack" id="konfiguration">
+<section class="card stack" id="config">
   <h2>{{ t.set_config }}</h2>
   <p class="muted">{{ t.set_config_intro }}</p>
-  <p><a class="button" href="/einstellungen/export" download>{{ t.set_export }}</a></p>
-  <form class="form" method="post" action="/einstellungen/import" enctype="multipart/form-data">
+  <p><a class="button" href="/settings/export" download>{{ t.set_export }}</a></p>
+  <form class="form" method="post" action="/settings/import" enctype="multipart/form-data">
     <label class="field">
       <span>{{ t.set_import }}</span>
-      <input type="file" name="datei" accept=".toml,text/plain" required>
+      <input type="file" name="file" accept=".toml,text/plain" required>
     </label>
     <p class="hint">{{ t.set_import_hint }}</p>
     <div class="form-actions"><button class="secondary" type="submit">{{ t.set_preview }}</button></div>

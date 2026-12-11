@@ -52,7 +52,7 @@ function plural(el, n) {
 function updateSelection() {
   var count = document.getElementById("sel-count");
   if (!count) return;
-  var boxes = document.querySelectorAll("#restore-form input[name=auswahl]:checked");
+  var boxes = document.querySelectorAll("#restore-form input[name=selected]:checked");
   var bytes = 0, folders = 0;
   boxes.forEach(function (b) {
     var n = parseInt(b.getAttribute("data-bytes") || "0", 10);
@@ -60,7 +60,7 @@ function updateSelection() {
     bytes += n;
     b.closest("li").classList.add("selected");
   });
-  document.querySelectorAll("#restore-form input[name=auswahl]:not(:checked)").forEach(function (b) {
+  document.querySelectorAll("#restore-form input[name=selected]:not(:checked)").forEach(function (b) {
     b.closest("li").classList.remove("selected");
   });
   var n = boxes.length;
@@ -80,7 +80,7 @@ function updateSelection() {
   }
 }
 document.addEventListener("change", function (ev) {
-  if (ev.target.matches && ev.target.matches("#restore-form input[name=auswahl]")) updateSelection();
+  if (ev.target.matches && ev.target.matches("#restore-form input[name=selected]")) updateSelection();
 });
 document.addEventListener("htmx:afterSwap", updateSelection);
 

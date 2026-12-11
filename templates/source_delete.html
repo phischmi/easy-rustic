@@ -5,9 +5,9 @@
 <header class="page-head"><div><h1>{{ (t.src_remove_q)(source.name) }}</h1></div></header>
 <section class="card stack-s">
   <p>{{ t.src_remove_text }}</p>
-  <form method="post" action="/quellen/{{ source.id }}/entfernen" class="form-actions">
+  <form method="post" action="/sources/{{ source.id }}/remove" class="form-actions">
     <button class="danger" type="submit">{{ t.src_remove_yes }}</button>
-    <a class="button" href="/quellen/{{ source.id }}">{{ t.cancel }}</a>
+    <a class="button" href="/sources/{{ source.id }}">{{ t.cancel }}</a>
   </form>
 </section>
 {% endblock %}

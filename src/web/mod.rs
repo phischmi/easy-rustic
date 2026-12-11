@@ -64,7 +64,7 @@ pub fn router(state: AppState) -> Router {
         .route("/login", get(auth::login_get).post(auth::login_post))
         .route("/logout", post(auth::logout))
         .route("/theme", post(theme::set))
-        .route("/sprache", post(crate::i18n::set))
+        .route("/lang", post(crate::i18n::set))
         .layer(RequestBodyLimitLayer::new(64 * 1024))
         .layer(middleware::from_fn(csrf_guard))
         .layer(middleware::from_fn(crate::i18n::scope))

@@ -153,35 +153,44 @@ mod tests {
 
     #[test]
     fn numbers() {
-        assert_eq!(int(18420), "18.420");
-        assert_eq!(int(999), "999");
-        assert_eq!(int(1_000_000), "1.000.000");
-        assert_eq!(bytes(0), "0 B");
-        assert_eq!(bytes(1_200_000_000), "1,2 GB");
-        assert_eq!(bytes(214_000_000_000), "214 GB");
-        assert_eq!(bytes(840_000_000), "840 MB");
+        // Checks the German texts; the default language is English.
+        crate::i18n::Lang::De.with(|| {
+            assert_eq!(int(18420), "18.420");
+            assert_eq!(int(999), "999");
+            assert_eq!(int(1_000_000), "1.000.000");
+            assert_eq!(bytes(0), "0 B");
+            assert_eq!(bytes(1_200_000_000), "1,2 GB");
+            assert_eq!(bytes(214_000_000_000), "214 GB");
+            assert_eq!(bytes(840_000_000), "840 MB");
+        })
     }
 
     #[test]
     fn durations() {
-        assert_eq!(duration(10), "unter 1 Min");
-        assert_eq!(duration(360), "6 Min");
-        assert_eq!(duration(3900), "1 Std 5 Min");
-        assert_eq!(duration(7200), "2 Std");
+        // Checks the German texts; the default language is English.
+        crate::i18n::Lang::De.with(|| {
+            assert_eq!(duration(10), "unter 1 Min");
+            assert_eq!(duration(360), "6 Min");
+            assert_eq!(duration(3900), "1 Std 5 Min");
+            assert_eq!(duration(7200), "2 Std");
+        })
     }
 
     #[test]
     fn dates() {
-        set_timezone(chrono_tz::Europe::Berlin);
-        // 2026-12-09 08:00 UTC = 09:00 in Berlin.
-        let now = 1_796_803_200;
-        assert_eq!(when(now - 6 * 3600, now), "Heute, 03:00 Uhr");
-        assert_eq!(when(now - 30 * 3600, now), "Gestern, 03:00 Uhr");
-        assert_eq!(when(now - 54 * 3600, now), "Mo, 7. Dez, 03:00 Uhr");
-        assert_eq!(when_lower(now - 6 * 3600, now), "heute um 03:00 Uhr");
-        assert_eq!(date(now - 180 * 86_400, now), "12. Juni");
-        assert_eq!(ago(now - 3 * 86_400, now), "vor 3 Tagen");
-        assert_eq!(ago(now - 3600, now), "vor 1 Stunde");
+        // Checks the German texts; the default language is English.
+        crate::i18n::Lang::De.with(|| {
+            set_timezone(chrono_tz::Europe::Berlin);
+            // 2026-12-09 08:00 UTC = 09:00 in Berlin.
+            let now = 1_796_803_200;
+            assert_eq!(when(now - 6 * 3600, now), "Heute, 03:00 Uhr");
+            assert_eq!(when(now - 30 * 3600, now), "Gestern, 03:00 Uhr");
+            assert_eq!(when(now - 54 * 3600, now), "Mo, 7. Dez, 03:00 Uhr");
+            assert_eq!(when_lower(now - 6 * 3600, now), "heute um 03:00 Uhr");
+            assert_eq!(date(now - 180 * 86_400, now), "12. Juni");
+            assert_eq!(ago(now - 3 * 86_400, now), "vor 3 Tagen");
+            assert_eq!(ago(now - 3600, now), "vor 1 Stunde");
+        })
     }
 
     #[tokio::test]

@@ -294,7 +294,7 @@ pub static TR: Tr = Tr {
     rs_no_folder: "This folder does not exist in this snapshot.",
     rs_source: "Source",
     rs_intro: "Pick a point in time, find the file and get it back. Your current data stays untouched.",
-    rs_started_where: "You can follow the progress in the <a href=\"/\">overview</a> and see the result in the <a href=\"/verlauf\">history</a>.",
+    rs_started_where: "You can follow the progress in the <a href=\"/\">overview</a> and see the result in the <a href=\"/history\">history</a>.",
     rs_step_point: "Pick a point in time",
     rs_points: "Points in time",
     rs_step_find: "Find files",

@@ -24,8 +24,8 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/home-assistant", get(page))
         .route("/home-assistant/test", post(test))
-        .route("/home-assistant/entitaet", post(toggle))
-        .route("/home-assistant/regeln", post(save_rules))
+        .route("/home-assistant/entity", post(toggle))
+        .route("/home-assistant/rules", post(save_rules))
 }
 
 pub struct EntityRow {
@@ -249,7 +249,7 @@ async fn toggle(State(st): State<AppState>, Form(f): Form<ToggleForm>) -> AppRes
             })
             .await?;
     }
-    Ok(Redirect::to("/home-assistant#entitaeten").into_response())
+    Ok(Redirect::to("/home-assistant#entities").into_response())
 }
 
 #[derive(Deserialize)]
@@ -291,7 +291,7 @@ async fn save_rules(State(st): State<AppState>, Form(f): Form<RulesForm>) -> App
             r.quota_too_small = f.quota_too_small.is_some();
         })
         .await?;
-    Ok(Redirect::to("/home-assistant#regeln").into_response())
+    Ok(Redirect::to("/home-assistant#rules").into_response())
 }
 
 /// Short status for the overview card.
