@@ -20,7 +20,7 @@ pub static TR: Tr = Tr {
     theme_system: "System",
     theme_light: "Hell",
     theme_dark: "Dunkel",
-    switch_lang: "Auf Englisch umschalten",
+    switch_lang: "Switch to English",
     logout: "Abmelden",
     source_code: "Quellcode",
     storage_target: "Speicherziel",

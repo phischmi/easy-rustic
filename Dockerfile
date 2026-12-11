@@ -1,13 +1,18 @@
 # syntax=docker/dockerfile:1.7
 #
-# Multi-stage build. Everything runs natively on the build machine
-# ($BUILDPLATFORM): Rust cross-compiles to musl with cargo-zigbuild. The
-# backup engine (rustic_core) is part of the binary. No QEMU emulation needed:
+# Multi-stage build. The build stage runs natively on the build machine
+# ($BUILDPLATFORM, e.g. arm64 on Apple Silicon) and cross-compiles to musl
+# with cargo-zigbuild, so no QEMU emulation is involved:
 #
-#   docker buildx build --platform linux/amd64 -t easy-rustic:latest --load .
+#   docker buildx build --platform linux/amd64 -t <name>:latest --load .
+#
+# Shared with the sibling repository (see CLAUDE.md): everything outside the
+# "project-specific" blocks must be identical in both, the sync job checks it.
 
 ARG RUST_VERSION=1.100
+# >>> project-specific
 ARG ALPINE_VERSION=3.24
+# <<< project-specific
 
 FROM --platform=$BUILDPLATFORM rust:${RUST_VERSION}-slim-trixie AS builder
 ARG TARGETARCH
@@ -31,6 +36,8 @@ COPY migrations ./migrations
 COPY templates ./templates
 COPY static ./static
 COPY src ./src
+# >>> project-specific
+# <<< project-specific
 
 # The binary name comes from Cargo.toml, so the product name lives in one place.
 RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
@@ -39,6 +46,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
  && cargo zigbuild --release --locked --target "$(cat /rust-target)" \
  && cp "target/$(cat /rust-target)/release/$name" /app
 
+# >>> project-specific
 # ---------------------------------------------------------------------------
 
 FROM --platform=$BUILDPLATFORM alpine:${ALPINE_VERSION} AS certs
@@ -78,3 +86,4 @@ EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 CMD ["/app", "healthcheck"]
 ENTRYPOINT ["/app"]
 CMD ["serve"]
+# <<< project-specific
