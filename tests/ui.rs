@@ -466,3 +466,26 @@ async fn backup_without_target_leads_to_the_form() {
     );
     assert_eq!(easy_rustic::db::jobs::queued_count(&s.db).await.unwrap(), 0);
 }
+
+/// The footer follows the UI language, every part of it, on the login page
+/// and inside the app. Keep in sync with `footer_follows_language` in oxwire.
+#[tokio::test]
+async fn footer_follows_language() {
+    let (app, _tmp) = app().await;
+    let session = login(&app).await;
+    for (lang, want, other) in [
+        ("de", "mit ❤️ und 🤖 programmiert", "coded with"),
+        ("en", "coded with ❤️ and 🤖", "programmiert"),
+    ] {
+        for (uri, cookie) in [
+            ("/login", format!("lang={lang}")),
+            ("/", format!("{session}; lang={lang}")),
+        ] {
+            let resp = app.clone().oneshot(get(uri, &cookie)).await.unwrap();
+            let html = body(resp).await;
+            let footer = &html[html.find("<footer").expect("footer")..];
+            assert!(footer.contains(want), "{lang} {uri}: {footer}");
+            assert!(!footer.contains(other), "{lang} {uri}: {footer}");
+        }
+    }
+}
