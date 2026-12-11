@@ -372,6 +372,9 @@ The product name lives in `Cargo.toml` (`name`). The environment prefix, binary 
 from it; the image name comes from the GitHub repository. The short key for Home Assistant (`rustic`)
 is `HA_KEY` in `src/config.rs`.
 
+CI, branches, the Docker build and the files kept identical with the sibling repository are described in
+[`CLAUDE.md`](CLAUDE.md).
+
 ## License
 
 AGPL-3.0-or-later

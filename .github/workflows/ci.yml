@@ -1,14 +1,16 @@
 # Tests on every push and pull request; container image to GHCR:
-#   push to main        -> ghcr.io/<owner>/<repo>:main and :sha-<short>
-#   push to m<N> branch -> :m<N> (milestone builds for acceptance)
-#   push to claude/*    -> :dev (amd64 only, for trying changes live)
-#   tag vX.Y.Z          -> :X.Y.Z, :X.Y and :latest
-#   pull request        -> image is built but not pushed
+#   push to main     -> ghcr.io/<owner>/<repo>:main and :sha-<short>
+#   push to claude/* -> :dev (amd64 only, for trying changes live)
+#   tag vX.Y.Z       -> :X.Y.Z, :X.Y and :latest
+#   pull request     -> image is built but not pushed
+#
+# Shared with the sibling repository (see CLAUDE.md): everything outside the
+# "project-specific" blocks must be identical in both, the sync job checks it.
 name: CI
 
 on:
   push:
-    branches: [main, "m[0-9]*", "claude/**"]
+    branches: [main, "claude/**"]
     tags: ["v*.*.*"]
   pull_request:
   workflow_dispatch:
@@ -18,16 +20,21 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/claude/') }}
 
 env:
+  DEV: ${{ startsWith(github.ref, 'refs/heads/claude/') }}
+  # >>> project-specific
+  SIBLING: phischmi/oxwire
   # Only for the tests: restic must be able to read what easy-rustic writes
   # (emergency restore without this tool).
   RESTIC_VERSION: "0.20.0"
+  # <<< project-specific
 
 jobs:
   test:
     runs-on: ubuntu-latest
+    # >>> project-specific
     services:
       s3:
         image: rustfs/rustfs:1.0.7
@@ -35,7 +42,7 @@ jobs:
           RUSTFS_ACCESS_KEY: testkey
           RUSTFS_SECRET_KEY: testsecret123
         ports: ["9000:9000"]
-      # Postgres dumps (M4): the same major version as the NAS database.
+      # Postgres dumps: the same major version as the NAS database.
       postgres:
         image: postgres:14
         env:
@@ -44,12 +51,14 @@ jobs:
         ports: ["5432:5432"]
         options: >-
           --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    # <<< project-specific
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
+      # >>> project-specific
       - name: Install restic ${{ env.RESTIC_VERSION }}
         run: |
           curl -sfL "https://github.com/restic/restic/releases/download/v${RESTIC_VERSION}/restic_${RESTIC_VERSION}_linux_amd64.bz2" | bunzip2 > /usr/local/bin/restic
@@ -57,16 +66,28 @@ jobs:
           restic version
       - name: Install the Postgres client (pg_dump, pg_restore, psql)
         run: sudo apt-get update -q && sudo apt-get install -y -q postgresql-client
+      # <<< project-specific
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
-      - name: Tests (unit, local repository, S3, restic compatibility)
-        run: cargo test --locked
+      - run: cargo test --locked
+        # >>> project-specific
+        # Unit, local repository, S3 and restic compatibility tests.
         env:
           EASY_RUSTIC_TEST_S3_REPOSITORY: s3:http://localhost:9000/easy-rustic-test/${{ github.run_id }}
           AWS_ACCESS_KEY_ID: testkey
           AWS_SECRET_ACCESS_KEY: testsecret123
           EASY_RUSTIC_TEST_PG_HOST: localhost
           PGPASSWORD: testpw
+        # <<< project-specific
+
+  # Shared files must match the sibling repository: on a branch the sibling's
+  # branch of the same name if there is one, else its main. Does not block the
+  # image; a red sync job means "make the same change over there".
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: .github/sync-check.sh "$SIBLING" "${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
 
   image:
     needs: test
@@ -96,8 +117,8 @@ jobs:
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, '-') }}
-            type=ref,event=branch,enable=${{ !startsWith(github.ref, 'refs/heads/claude/') }}
-            type=raw,value=dev,enable=${{ startsWith(github.ref, 'refs/heads/claude/') }}
+            type=ref,event=branch,enable=${{ env.DEV != 'true' }}
+            type=raw,value=dev,enable=${{ env.DEV == 'true' }}
             type=sha,format=short,enable=${{ github.ref == 'refs/heads/main' }}
             type=ref,event=pr
 
@@ -108,17 +129,17 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # amd64 for the NAS, arm64 for testing on Apple Silicon. Both are
-      # cross-compiled on the amd64 runner without QEMU (see Dockerfile).
-      # :dev builds only amd64, which halves the build time.
+      # amd64 and arm64, both cross-compiled on the amd64 runner without QEMU
+      # (see Dockerfile). :dev is amd64 only and keeps its own build cache, so
+      # it does not evict the multi-arch cache of main and releases.
       - uses: docker/build-push-action@v7
         with:
           context: .
-          platforms: ${{ startsWith(github.ref, 'refs/heads/claude/') && 'linux/amd64' || 'linux/amd64,linux/arm64' }}
+          platforms: ${{ env.DEV == 'true' && 'linux/amd64' || 'linux/amd64,linux/arm64' }}
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=${{ env.DEV == 'true' && 'dev' || 'buildkit' }}
+          cache-to: type=gha,mode=max,scope=${{ env.DEV == 'true' && 'dev' || 'buildkit' }}
           provenance: mode=max
           sbom: true

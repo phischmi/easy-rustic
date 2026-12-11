@@ -20,7 +20,7 @@ pub static TR: Tr = Tr {
     theme_system: "System",
     theme_light: "Light",
     theme_dark: "Dark",
-    switch_lang: "Switch to German",
+    switch_lang: "Auf Deutsch umschalten",
     logout: "Sign out",
     source_code: "Source code",
     footer_credit: "coded with ❤️ and 🤖",
