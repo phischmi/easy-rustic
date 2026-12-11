@@ -107,3 +107,53 @@ document.addEventListener("click", function (ev) {
 document.addEventListener("DOMContentLoaded", function () {
   navState(document.documentElement.getAttribute("data-nav") === "collapsed");
 });
+
+// Statistics: tooltip for chart marks. data-tip holds a heading line, then
+// one line per value: series class, name and value, separated by tabs.
+(function () {
+  var tip = null;
+  function show(g, x, y) {
+    if (!tip) {
+      tip = document.createElement("div");
+      tip.className = "chart-tip";
+      document.body.appendChild(tip);
+    }
+    tip.textContent = "";
+    var lines = g.getAttribute("data-tip").split("\n");
+    var head = document.createElement("div");
+    head.className = "tip-head";
+    head.textContent = lines[0];
+    tip.appendChild(head);
+    lines.slice(1).forEach(function (l) {
+      var p = l.split("\t");
+      var row = document.createElement("div");
+      row.className = "tip-row";
+      var key = document.createElement("span");
+      key.className = "key key-line " + p[0];
+      var value = document.createElement("strong");
+      value.textContent = p[2];
+      var name = document.createElement("span");
+      name.textContent = p[1];
+      row.append(key, value, name);
+      tip.appendChild(row);
+    });
+    tip.hidden = false;
+    var w = tip.offsetWidth, h = tip.offsetHeight;
+    var left = x + 14 + w > innerWidth ? x - 14 - w : x + 14;
+    tip.style.left = Math.max(4, left) + "px";
+    tip.style.top = Math.max(4, Math.min(y - h / 2, innerHeight - h - 4)) + "px";
+  }
+  function hide() { if (tip) tip.hidden = true; }
+  document.addEventListener("pointermove", function (ev) {
+    var g = ev.target.closest && ev.target.closest(".chart [data-tip]");
+    if (g) show(g, ev.clientX, ev.clientY); else hide();
+  });
+  document.addEventListener("focusin", function (ev) {
+    var g = ev.target.closest && ev.target.closest(".chart [data-tip]");
+    if (!g) { hide(); return; }
+    var r = g.getBoundingClientRect();
+    show(g, r.right, r.top + r.height / 2);
+  });
+  document.addEventListener("focusout", hide);
+  document.addEventListener("scroll", hide, true);
+})();

@@ -33,43 +33,25 @@ pub fn routes() -> Router<AppState> {
         .route("/events", get(events))
         .route("/backup", post(backup_now))
         .route("/repo/init", post(repo_init))
-        .route("/fragments/storage", get(storage_box))
 }
 
-/// Frame around every page: navigation and storage summary.
+/// Frame around every page: navigation, theme and language.
 pub struct Layout {
     pub t: &'static Tr,
     pub lang: Lang,
     pub app: &'static str,
     pub theme: Theme,
     pub nav: &'static str,
-    pub target_name: String,
-    pub storage_pct: Option<u8>,
-    pub storage_text: String,
 }
 
 impl Layout {
-    pub async fn new(s: &AppState, theme: Theme, nav: &'static str) -> AppResult<Self> {
-        let stats = db::stats::latest(&s.db).await?;
-        let quota = s.cfg.storage_quota_bytes;
-        let t = t();
-        let (storage_pct, storage_text) = match (&stats, quota) {
-            (Some(st), Some(q)) => (
-                Some(percent(st.stored_bytes as u64, q)),
-                (t.used_of)(&fmt::bytes(st.stored_bytes as u64), &fmt::bytes(q)),
-            ),
-            (Some(st), None) => (None, (t.used)(&fmt::bytes(st.stored_bytes as u64))),
-            (None, _) => (None, t.no_data.into()),
-        };
+    pub async fn new(_s: &AppState, theme: Theme, nav: &'static str) -> AppResult<Self> {
         Ok(Self {
-            t,
+            t: t(),
             lang: crate::i18n::lang(),
             app: APP,
             theme,
             nav,
-            target_name: s.target_name(),
-            storage_pct,
-            storage_text,
         })
     }
 }
@@ -547,19 +529,4 @@ mod tests {
         assert_eq!(percent(600, 500), 100);
         assert_eq!(percent(1, 0), 0);
     }
-}
-
-#[derive(Template)]
-#[template(path = "_storage.html")]
-struct StorageBox {
-    layout: Layout,
-}
-
-/// Sidebar storage box, refreshed every minute.
-async fn storage_box(State(s): State<AppState>, theme: Theme) -> AppResult<Response> {
-    let html = StorageBox {
-        layout: Layout::new(&s, theme, "").await?,
-    }
-    .render()?;
-    Ok(Html(html).into_response())
 }

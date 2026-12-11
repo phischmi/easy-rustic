@@ -52,3 +52,25 @@ pub async fn stored_since(db: &Db, since: i64) -> Result<Vec<(i64, i64)>> {
     .fetch_all(db)
     .await?)
 }
+
+/// All figures since `since`, oldest first.
+pub async fn since(db: &Db, since: i64) -> Result<Vec<RepoStats>> {
+    Ok(sqlx::query_as(
+        "SELECT taken_at, stored_bytes, protected_bytes, snapshot_count, oldest_snapshot \
+         FROM repo_stats WHERE taken_at >= ? ORDER BY taken_at",
+    )
+    .bind(since)
+    .fetch_all(db)
+    .await?)
+}
+
+/// Time of the oldest figures or backup, for the "all time" range.
+pub async fn first_record(db: &Db) -> Result<Option<i64>> {
+    Ok(sqlx::query_scalar(
+        "SELECT min(t) FROM ( \
+           SELECT min(taken_at) AS t FROM repo_stats \
+           UNION ALL SELECT min(coalesce(started_at, queued_at)) FROM jobs WHERE kind = 'backup')",
+    )
+    .fetch_one(db)
+    .await?)
+}

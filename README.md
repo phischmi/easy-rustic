@@ -12,7 +12,7 @@ every commit: restic verifies and restores what easy-rustic wrote.
 > The repository format is restic's, and restic can check it at any time (`restic check --read-data`).
 
 > **Status:** milestone 3 of 4. Working now: login, light/dark theme, sources with a folder browser and
-> NAS-snapshot mode, a nightly schedule, history, Home Assistant over MQTT with problem rules,
+> NAS-snapshot mode, a nightly schedule, history, statistics, Home Assistant over MQTT with problem rules,
 > restoring files (browse, search, download, ZIP), retention with a weekly cleanup, the storage limit
 > and configuration export/import. Next up: Postgres dumps and automatic restore tests (M4).
 
@@ -88,7 +88,7 @@ Docker secret instead. Secrets may also come from a file named in `<NAME>_FILE`.
 | `EASY_RUSTIC_DEFAULT_SOURCE` | | optional: created as the first source if there is none yet |
 | `EASY_RUSTIC_STORAGE_QUOTA_GB` | | storage quota; shown as percent with a forecast, needed for the storage limit |
 | `EASY_RUSTIC_RESTORE_DIR` | `/restore` | restored files go into a new dated folder below this |
-| `EASY_RUSTIC_TARGET_NAME` | repository host | name of the storage target in the sidebar |
+| `EASY_RUSTIC_TARGET_NAME` | repository host | name of the storage target in the UI |
 | `EASY_RUSTIC_USER_NAME` | | name in the greeting |
 | `EASY_RUSTIC_HOSTNAME` | `nas` | host name recorded in snapshots (the container's own changes on every recreate) |
 | `EASY_RUSTIC_PUBLIC_URL` | | address of the UI, e.g. `https://backup.example.com` or `http://192.168.1.10:8080`; Home Assistant links to it. It also fixes the cookie's `Secure` flag: on with `https://`, off with `http://`; without it, `Secure` is set when the proxy reports HTTPS (`X-Forwarded-Proto`) |

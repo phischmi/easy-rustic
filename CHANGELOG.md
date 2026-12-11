@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.7.0 (statistics)
+
+- New page **Statistics** in the sidebar, with a period switch (30 days, 90 days, 1 year, all time):
+  - key figures: storage used and its change, space saved by deduplication, backups with their success
+    rate, new data per day;
+  - **Storage over time**: stored size next to the size of the protected data, with the quota as a
+    dashed line when it is in reach;
+  - **New data per day** (per week or month for longer periods): which days added the most;
+  - **Sources by size**: size, files, new data, average per backup, average duration and successful runs
+    per source;
+  - **Largest backups**: the five runs that added the most new data.
+
+  The charts show the values on hover and can be opened as a table.
+- The storage box at the bottom of the sidebar is gone; the overview already shows the storage used.
+  The name of the storage target (`EASY_RUSTIC_TARGET_NAME`) now appears on the statistics page.
+
 ## 0.6.0 (English first)
 
 - **URLs are English:** `/sources`, `/restore`, `/retention`, `/history`, `/settings`, `/lang` and so on,

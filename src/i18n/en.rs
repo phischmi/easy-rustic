@@ -176,8 +176,6 @@ pub static TR: Tr = Tr {
     fc_not_growing: "Storage use is not growing",
     fc_years: "lasts more than 5 years",
     fc_weeks: "lasts only a few more weeks",
-    used_of: |a, b| format!("{a} of {b} used"),
-    used: |a| format!("{a} used"),
     new_data: |a| format!("{a} new data"),
     st_backup_running: |s| format!("Backing up – {s}"),
     st_restore_running: |s| format!("Restoring {s}"),
@@ -608,6 +606,76 @@ pub static TR: Tr = Tr {
     h_ok: "succeeded",
     h_running: "running",
     h_waiting: "waiting",
+    // statistics
+    nav_stats: "Statistics",
+    stat_intro: |t| match t {
+        Some(t) => format!("How your backups at {t} grow and which sources take the most space."),
+        None => "How your backups grow and which sources take the most space.".into(),
+    },
+    stat_range: "Period",
+    stat_range_30: "30 days",
+    stat_range_90: "90 days",
+    stat_range_365: "1 year",
+    stat_range_all: "All time",
+    stat_stored: "Stored",
+    stat_change: |d| format!("{d} in this period"),
+    stat_unchanged: "unchanged in this period",
+    stat_dedup: "Saved by deduplication",
+    stat_dedup_sub: |b, n| {
+        if n == 1 {
+            format!("1 restore point would take {b}")
+        } else {
+            format!("{n} restore points would take {b}")
+        }
+    },
+    stat_backups: "Backups",
+    stat_success: |p, f| match f {
+        0 => "all successful".into(),
+        1 => format!("{p} % successful, 1 failed"),
+        _ => format!("{p} % successful, {f} failed"),
+    },
+    stat_new: "New data",
+    stat_per_day: |b| format!("Ø {b} per day"),
+    stat_storage_title: "Storage over time",
+    stat_storage_hint: "Stored is what the storage target holds with all restore points; data protected is the current size of your sources.",
+    stat_series_stored: "Stored",
+    stat_quota: "Quota",
+    stat_new_title: |b| {
+        match b {
+            0 => "New data per day",
+            1 => "New data per week",
+            _ => "New data per month",
+        }
+        .into()
+    },
+    stat_new_hint: "What the backups added after deduplication. A spike means many files changed at once.",
+    stat_week_of: |d| format!("Week of {d}"),
+    stat_n_backups: |n| {
+        if n == 1 {
+            "1 backup".into()
+        } else {
+            format!("{n} backups")
+        }
+    },
+    stat_short_date: |d, m| format!("{} {d}", TR.months_short[m]),
+    stat_too_little: "Not enough history yet. The chart fills in after a few days of backups.",
+    stat_no_backups: "No backups in this period.",
+    stat_as_table: "Show as table",
+    stat_col_date: "Date",
+    stat_sources_title: "Sources by size",
+    stat_sources_hint: "Size and files as of the last successful backup; the other columns cover the selected period.",
+    stat_col_source: "Source",
+    stat_col_size: "Size",
+    stat_col_files: "Files",
+    stat_col_new: "New data",
+    stat_col_avg: "Ø per backup",
+    stat_col_duration: "Ø duration",
+    stat_col_dur: "Duration",
+    stat_col_success: "Successful",
+    stat_no_sources: "No source has been backed up yet.",
+    stat_largest_title: "Largest backups",
+    stat_largest_hint: "The runs of this period that added the most new data.",
+    stat_col_when: "When",
     msg,
 };
 
