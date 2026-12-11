@@ -25,8 +25,8 @@ use crate::{
 
 pub fn routes() -> Router<AppState> {
     Router::new()
-        .route("/aufbewahrung", get(page).post(save))
-        .route("/aufbewahrung/aufraeumen", post(clean_now))
+        .route("/retention", get(page).post(save))
+        .route("/retention/clean", post(clean_now))
 }
 
 const LIMITS: [u32; 4] = [365, 104, 120, 50];
@@ -159,7 +159,7 @@ fn draft(q: &[(String, String)], saved: Retention, limit: bool) -> (Retention, b
     for (n, v) in q {
         let Ok(v) = v.parse::<u32>() else { continue };
         match n.as_str() {
-            "vorlage" => {
+            "preset" => {
                 if let Some(p) = PRESETS.get(v as usize) {
                     k = *p;
                 }
@@ -171,7 +171,7 @@ fn draft(q: &[(String, String)], saved: Retention, limit: bool) -> (Retention, b
             _ => {}
         }
     }
-    let limit = q.iter().any(|(n, _)| n == "grenze");
+    let limit = q.iter().any(|(n, _)| n == "limit");
     (k, limit, true)
 }
 
@@ -201,8 +201,8 @@ async fn page(
     let now = db::now();
     let t = t();
     let set = s.settings.get();
-    let saved = q.iter().any(|(n, _)| n == "gespeichert");
-    let q: Vec<_> = q.into_iter().filter(|(n, _)| n != "gespeichert").collect();
+    let saved = q.iter().any(|(n, _)| n == "saved");
+    let q: Vec<_> = q.into_iter().filter(|(n, _)| n != "saved").collect();
     let (keep, limit_on, is_draft) = draft(&q, set.retention, set.storage_limit);
     let changed = is_draft && (keep != set.retention || limit_on != set.storage_limit);
 
@@ -347,7 +347,7 @@ async fn save(
             st.storage_limit = limit;
         })
         .await?;
-    Ok(Redirect::to("/aufbewahrung?gespeichert=1").into_response())
+    Ok(Redirect::to("/retention?saved=1").into_response())
 }
 
 async fn clean_now(State(s): State<AppState>) -> AppResult<Response> {
@@ -381,15 +381,11 @@ mod tests {
         };
         let saved = PRESETS[1];
         let hidden = [("d", "14"), ("w", "8"), ("m", "12"), ("y", "0")];
-        let (k, limit, _) = draft(
-            &q(&[&hidden[..], &[("vorlage", "0")]].concat()),
-            saved,
-            true,
-        );
+        let (k, limit, _) = draft(&q(&[&hidden[..], &[("preset", "0")]].concat()), saved, true);
         assert_eq!(k, PRESETS[0]);
         assert!(!limit);
         let (k, _, _) = draft(
-            &q(&[&hidden[..], &[("d", "0"), ("grenze", "on")]].concat()),
+            &q(&[&hidden[..], &[("d", "0"), ("limit", "on")]].concat()),
             saved,
             true,
         );
@@ -421,8 +417,11 @@ mod tests {
 
     #[test]
     fn span_names_the_longest_rule() {
-        let spans: Vec<String> = PRESETS.iter().map(|p| span(*p)).collect();
-        assert_eq!(spans, ["6 Monate", "1 Jahr", "5 Jahre"]);
+        // Checks the German texts; the default language is English.
+        crate::i18n::Lang::De.with(|| {
+            let spans: Vec<String> = PRESETS.iter().map(|p| span(*p)).collect();
+            assert_eq!(spans, ["6 Monate", "1 Jahr", "5 Jahre"]);
+        })
     }
 
     #[test]

@@ -10,7 +10,7 @@
 </header>
 {% if let Some(e) = error %}
 <p class="alert" role="alert">{{ e }}</p>
-<p><a class="button" href="/einstellungen#konfiguration">{{ t.back }}</a></p>
+<p><a class="button" href="/settings#config">{{ t.back }}</a></p>
 {% else %}
 {% for w in warnings %}<p class="banner banner-warn">{{ w }}</p>{% endfor %}
 <section class="card stack-s">
@@ -27,9 +27,9 @@
     {% for r in settings %}<div><dt>{{ r.0 }}</dt><dd>{{ r.1 }}</dd></div>{% endfor %}
   </dl>
 </section>
-<form method="post" action="/einstellungen/import/anwenden" class="form-actions">
+<form method="post" action="/settings/import/apply" class="form-actions">
   <input type="hidden" name="toml" value="{{ toml }}">
-  <a class="button" href="/einstellungen#konfiguration">{{ t.cancel }}</a>
+  <a class="button" href="/settings#config">{{ t.cancel }}</a>
   <button class="primary" type="submit">{{ t.imp_apply }}</button>
 </form>
 {% endif %}

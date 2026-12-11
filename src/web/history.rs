@@ -16,7 +16,7 @@ use crate::{
 };
 
 pub fn routes() -> Router<AppState> {
-    Router::new().route("/verlauf", get(page))
+    Router::new().route("/history", get(page))
 }
 
 pub struct Row {

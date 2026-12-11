@@ -29,9 +29,9 @@ use crate::{
 
 pub fn routes() -> Router<AppState> {
     Router::new()
-        .route("/zurueckholen", get(page).post(start))
-        .route("/zurueckholen/liste", get(list_fragment))
-        .route("/zurueckholen/download", get(download))
+        .route("/restore", get(page).post(start))
+        .route("/restore/list", get(list_fragment))
+        .route("/restore/download", get(download))
 }
 
 /// At most this many search hits are shown.
@@ -164,8 +164,8 @@ pub struct Crumb {
 #[template(path = "_files.html")]
 pub struct Listing {
     pub t: &'static Tr,
-    pub stand: String,
-    pub pfad: String,
+    pub at: String,
+    pub path: String,
     pub rows: Vec<Row>,
     pub crumbs: Vec<Crumb>,
     pub loading: bool,
@@ -178,10 +178,10 @@ pub struct Listing {
 
 #[derive(Debug, Default, Deserialize)]
 struct Params {
-    stand: Option<String>,
-    pfad: Option<String>,
+    at: Option<String>,
+    path: Option<String>,
     q: Option<String>,
-    gestartet: Option<usize>,
+    started: Option<usize>,
 }
 
 fn enc(s: &str) -> String {
@@ -195,8 +195,8 @@ fn enc(s: &str) -> String {
         .collect()
 }
 
-fn url(stand: &str, pfad: &str) -> String {
-    format!("/zurueckholen?stand={}&pfad={}", enc(stand), enc(pfad))
+fn url(at: &str, path: &str) -> String {
+    format!("/restore?at={}&path={}", enc(at), enc(path))
 }
 
 fn kind(name: &str) -> (String, &'static str) {
@@ -224,7 +224,7 @@ async fn source_names(s: &AppState) -> AppResult<HashMap<String, String>> {
         .collect())
 }
 
-fn row(stand: &str, snap: &str, e: &Entry, root_label: &str, root: &str, now: i64) -> Row {
+fn row(at: &str, snap: &str, e: &Entry, root_label: &str, root: &str, now: i64) -> Row {
     let (ext, tone) = kind(e.name());
     let folder = e
         .path
@@ -235,9 +235,9 @@ fn row(stand: &str, snap: &str, e: &Entry, root_label: &str, root: &str, now: i6
     Row {
         label: e.name().to_string(),
         value: format!("{snap}:{}", e.path),
-        open: e.is_dir.then(|| url(stand, &e.path)),
+        open: e.is_dir.then(|| url(at, &e.path)),
         download: format!(
-            "/zurueckholen/download?snap={snap}&pfad={}{}",
+            "/restore/download?snap={snap}&path={}{}",
             enc(&e.path),
             if e.is_dir { "&zip=1" } else { "" }
         ),
@@ -255,7 +255,7 @@ fn row(stand: &str, snap: &str, e: &Entry, root_label: &str, root: &str, now: i6
     }
 }
 
-async fn listing(s: &AppState, point: &Point, pfad: &str, q: &str) -> AppResult<Listing> {
+async fn listing(s: &AppState, point: &Point, path: &str, q: &str) -> AppResult<Listing> {
     let now = db::now();
     let names = source_names(s).await?;
     let label = |snap: &Snapshot| {
@@ -264,8 +264,8 @@ async fn listing(s: &AppState, point: &Point, pfad: &str, q: &str) -> AppResult<
     };
     let mut out = Listing {
         t: t(),
-        stand: point.key.clone(),
-        pfad: pfad.to_string(),
+        at: point.key.clone(),
+        path: path.to_string(),
         rows: vec![],
         crumbs: vec![Crumb {
             name: t().rs_all_sources.into(),
@@ -274,9 +274,9 @@ async fn listing(s: &AppState, point: &Point, pfad: &str, q: &str) -> AppResult<
         loading: false,
         error: None,
         self_url: format!(
-            "/zurueckholen/liste?stand={}&pfad={}&q={}",
+            "/restore/list?at={}&path={}&q={}",
             enc(&point.key),
-            enc(pfad),
+            enc(path),
             enc(q)
         ),
         query: q.to_string(),
@@ -284,8 +284,8 @@ async fn listing(s: &AppState, point: &Point, pfad: &str, q: &str) -> AppResult<
         zip: None,
     };
 
-    // The snapshots to look into: the one holding `pfad`, or all of the day.
-    let snaps: Vec<&Snapshot> = if pfad.is_empty() {
+    // The snapshots to look into: the one holding `path`, or all of the day.
+    let snaps: Vec<&Snapshot> = if path.is_empty() {
         point.snaps.iter().collect()
     } else {
         let found = point
@@ -294,7 +294,7 @@ async fn listing(s: &AppState, point: &Point, pfad: &str, q: &str) -> AppResult<
             .filter(|sn| {
                 sn.paths
                     .first()
-                    .is_some_and(|root| pfad == root || pfad.starts_with(&format!("{root}/")))
+                    .is_some_and(|root| path == root || path.starts_with(&format!("{root}/")))
             })
             .max_by_key(|sn| sn.paths[0].len());
         match found {
@@ -306,7 +306,7 @@ async fn listing(s: &AppState, point: &Point, pfad: &str, q: &str) -> AppResult<
         }
     };
 
-    if pfad.is_empty() && q.is_empty() {
+    if path.is_empty() && q.is_empty() {
         for sn in &snaps {
             let root = sn.paths.first().cloned().unwrap_or_default();
             let e = Entry {
@@ -341,9 +341,9 @@ async fn listing(s: &AppState, point: &Point, pfad: &str, q: &str) -> AppResult<
         let root = sn.paths.first().cloned().unwrap_or_default();
         let root_label = label(sn);
         let entries = if q.is_empty() {
-            snapshots::children(&s.db, &sn.id, pfad).await?
+            snapshots::children(&s.db, &sn.id, path).await?
         } else {
-            let dir = if pfad.is_empty() { root.as_str() } else { pfad };
+            let dir = if path.is_empty() { root.as_str() } else { path };
             let hits = snapshots::search(&s.db, &sn.id, dir, q, SEARCH_LIMIT).await?;
             out.truncated |= hits.len() as i64 >= SEARCH_LIMIT;
             hits
@@ -355,13 +355,13 @@ async fn listing(s: &AppState, point: &Point, pfad: &str, q: &str) -> AppResult<
             }
             out.rows.push(r);
         }
-        if !pfad.is_empty() {
+        if !path.is_empty() {
             out.crumbs.push(Crumb {
                 name: root_label.clone(),
                 url: url(&point.key, &root),
             });
             let mut acc = root.clone();
-            for part in pfad
+            for part in path
                 .strip_prefix(&root)
                 .unwrap_or("")
                 .split('/')
@@ -374,9 +374,9 @@ async fn listing(s: &AppState, point: &Point, pfad: &str, q: &str) -> AppResult<
                 });
             }
             out.zip = Some(format!(
-                "/zurueckholen/download?snap={}&pfad={}&zip=1",
+                "/restore/download?snap={}&path={}&zip=1",
                 sn.id,
-                enc(pfad)
+                enc(path)
             ));
         }
     }
@@ -403,8 +403,8 @@ struct Page {
     layout: Layout,
     points: Vec<PointView>,
     picked: String,
-    stand: String,
-    pfad: String,
+    at: String,
+    path: String,
     files_html: String,
     query: String,
     zip: Option<String>,
@@ -435,23 +435,22 @@ async fn page(
         };
         return Ok(Html(page.render()?).into_response());
     }
-    let idx = p
-        .stand
-        .as_deref()
-        .and_then(|k| points.iter().position(|pt| pt.key == k))
-        .unwrap_or(0);
+    let idx =
+        p.at.as_deref()
+            .and_then(|k| points.iter().position(|pt| pt.key == k))
+            .unwrap_or(0);
     let point = &points[idx];
-    let pfad = p.pfad.unwrap_or_default();
-    let files = listing(&s, point, &pfad, p.q.as_deref().unwrap_or("")).await?;
+    let path = p.path.unwrap_or_default();
+    let files = listing(&s, point, &path, p.q.as_deref().unwrap_or("")).await?;
     let page = Page {
         layout: Layout::new(&s, theme, "restore").await?,
         picked: format!("{}, {}", point.day, point.sub),
-        stand: point.key.clone(),
-        pfad,
+        at: point.key.clone(),
+        path,
         files_html: files.render()?,
         query: files.query.clone(),
         zip: files.zip.clone(),
-        started: p.gestartet,
+        started: p.started,
         restore_dir: s.cfg.restore_dir.display().to_string(),
         points: points
             .iter()
@@ -469,15 +468,14 @@ async fn page(
 
 async fn list_fragment(State(s): State<AppState>, Query(p): Query<Params>) -> AppResult<Response> {
     let points = load_points(&s).await?;
-    let point = p
-        .stand
-        .as_deref()
-        .and_then(|k| points.iter().find(|pt| pt.key == k))
-        .ok_or(AppError::NotFound)?;
+    let point =
+        p.at.as_deref()
+            .and_then(|k| points.iter().find(|pt| pt.key == k))
+            .ok_or(AppError::NotFound)?;
     let files = listing(
         &s,
         point,
-        p.pfad.as_deref().unwrap_or(""),
+        p.path.as_deref().unwrap_or(""),
         p.q.as_deref().unwrap_or("").trim(),
     )
     .await?;
@@ -491,14 +489,14 @@ async fn start(
     State(s): State<AppState>,
     Form(form): Form<Vec<(String, String)>>,
 ) -> AppResult<Response> {
-    let stand = form
+    let at = form
         .iter()
-        .find(|(k, _)| k == "stand")
+        .find(|(k, _)| k == "at")
         .map(|(_, v)| v.clone())
         .unwrap_or_default();
     let mut by_snap: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for (k, v) in &form {
-        if k == "auswahl"
+        if k == "selected"
             && let Some((snap, path)) = v.split_once(':')
             && !snap.is_empty()
             && path.starts_with('/')
@@ -506,13 +504,13 @@ async fn start(
             by_snap.entry(snap.into()).or_default().push(path.into());
         }
     }
-    let pfad = form
+    let path = form
         .iter()
-        .find(|(k, _)| k == "pfad")
+        .find(|(k, _)| k == "path")
         .map(|(_, v)| v.as_str())
         .unwrap_or("");
     if by_snap.is_empty() {
-        return Ok(Redirect::to(&url(&stand, pfad)).into_response());
+        return Ok(Redirect::to(&url(&at, path)).into_response());
     }
     let now = db::now();
     let mut dest = s.cfg.restore_dir.join(fmt::stamp(now));
@@ -535,7 +533,7 @@ async fn start(
         };
         s.queue.restore(&req, &label).await?;
     }
-    Ok(Redirect::to(&format!("{}&gestartet={total}", url(&stand, pfad))).into_response())
+    Ok(Redirect::to(&format!("{}&started={total}", url(&at, path))).into_response())
 }
 
 // ---------------------------------------------------------------------------
@@ -544,7 +542,7 @@ async fn start(
 #[derive(Deserialize)]
 struct DownloadParams {
     snap: String,
-    pfad: String,
+    path: String,
     zip: Option<String>,
 }
 
@@ -585,17 +583,17 @@ async fn download(
 ) -> AppResult<Response> {
     let zip = p.zip.is_some();
     if snapshots::is_indexed(&s.db, &p.snap).await?
-        && snapshots::lookup(&s.db, &p.snap, std::slice::from_ref(&p.pfad))
+        && snapshots::lookup(&s.db, &p.snap, std::slice::from_ref(&p.path))
             .await?
             .is_empty()
     {
         return Err(AppError::NotFound);
     }
-    let name = p.pfad.rsplit('/').next().unwrap_or("download").to_string();
+    let name = p.path.rsplit('/').next().unwrap_or("download").to_string();
     let name = if zip { format!("{name}.zip") } else { name };
     let (tx, rx) = tokio::sync::mpsc::channel(8);
     let engine = s.queue.engine();
-    let (snap, path) = (p.snap.clone(), p.pfad.clone());
+    let (snap, path) = (p.snap.clone(), p.path.clone());
     tokio::task::spawn_blocking(move || {
         let err = tx.clone();
         if let Err(e) = engine.download(&snap, &path, zip, Box::new(ChannelWriter(tx))) {
@@ -641,27 +639,30 @@ mod tests {
 
     #[test]
     fn one_point_per_day_with_newest_per_source() {
-        fmt::set_timezone(chrono_tz::Europe::Berlin);
-        let now = 1_765_300_000; // 2025-12-09
-        let day = 86_400;
-        let snaps = vec![
-            snap("a1", now - 3600, "/a"),
-            snap("a0", now - 7200, "/a"),
-            snap("b1", now - 3600, "/b"),
-            snap("a-old", now - 40 * day, "/a"),
-        ];
-        let keep = Retention {
-            daily: 14,
-            weekly: 8,
-            monthly: 12,
-            yearly: 0,
-        };
-        let p = points(snaps, keep, now);
-        assert_eq!(p.len(), 2);
-        let ids: Vec<&str> = p[0].snaps.iter().map(|s| s.id.as_str()).collect();
-        assert_eq!(ids, ["a1", "b1"]);
-        assert_eq!(p[0].day, "Heute");
-        assert_eq!(p[1].sub, "Wochenstand");
+        // Checks the German texts; the default language is English.
+        crate::i18n::Lang::De.with(|| {
+            fmt::set_timezone(chrono_tz::Europe::Berlin);
+            let now = 1_765_300_000; // 2025-12-09
+            let day = 86_400;
+            let snaps = vec![
+                snap("a1", now - 3600, "/a"),
+                snap("a0", now - 7200, "/a"),
+                snap("b1", now - 3600, "/b"),
+                snap("a-old", now - 40 * day, "/a"),
+            ];
+            let keep = Retention {
+                daily: 14,
+                weekly: 8,
+                monthly: 12,
+                yearly: 0,
+            };
+            let p = points(snaps, keep, now);
+            assert_eq!(p.len(), 2);
+            let ids: Vec<&str> = p[0].snaps.iter().map(|s| s.id.as_str()).collect();
+            assert_eq!(ids, ["a1", "b1"]);
+            assert_eq!(p[0].day, "Heute");
+            assert_eq!(p[1].sub, "Wochenstand");
+        })
     }
 
     #[test]

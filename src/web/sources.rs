@@ -24,12 +24,12 @@ use crate::{
 
 pub fn routes() -> Router<AppState> {
     Router::new()
-        .route("/quellen", get(list))
-        .route("/quellen/neu", get(new_form).post(save))
-        .route("/quellen/ordner", get(browse))
-        .route("/quellen/{id}", get(edit_form).post(save_existing))
-        .route("/quellen/{id}/entfernen", get(confirm_delete).post(delete))
-        .route("/quellen/{id}/sichern", post(backup_one))
+        .route("/sources", get(list))
+        .route("/sources/new", get(new_form).post(save))
+        .route("/sources/folders", get(browse))
+        .route("/sources/{id}", get(edit_form).post(save_existing))
+        .route("/sources/{id}/remove", get(confirm_delete).post(delete))
+        .route("/sources/{id}/backup", post(backup_one))
 }
 
 pub struct Card {
@@ -227,7 +227,7 @@ async fn render_form(
 
 #[derive(Deserialize)]
 struct NewQuery {
-    pfad: Option<String>,
+    path: Option<String>,
 }
 
 async fn new_form(
@@ -235,7 +235,7 @@ async fn new_form(
     theme: Theme,
     Query(q): Query<NewQuery>,
 ) -> AppResult<Response> {
-    let path = q.pfad.unwrap_or_default();
+    let path = q.path.unwrap_or_default();
     let name = FsPath::new(&path)
         .file_name()
         .map(|n| n.to_string_lossy().to_string())
@@ -292,7 +292,7 @@ async fn save_source(s: &AppState, theme: Theme, id: i64, f: SourceForm) -> AppR
     }
     db::sources::save(&s.db, &source).await?;
     s.ha.republish.notify_one();
-    Ok(Redirect::to("/quellen").into_response())
+    Ok(Redirect::to("/sources").into_response())
 }
 
 async fn save(
@@ -327,7 +327,7 @@ async fn save_existing(
         };
         db::sources::save(&s.db, &source).await?;
         s.ha.republish.notify_one();
-        return Ok(Redirect::to("/quellen").into_response());
+        return Ok(Redirect::to("/sources").into_response());
     }
     save_source(&s, theme, id, f).await
 }
@@ -337,7 +337,7 @@ async fn save_existing(
 
 #[derive(Deserialize)]
 struct BrowseQuery {
-    pfad: Option<String>,
+    path: Option<String>,
 }
 
 pub struct Crumb {
@@ -357,7 +357,7 @@ struct Browser {
 
 async fn browse(State(s): State<AppState>, Query(q): Query<BrowseQuery>) -> AppResult<Response> {
     let root = &s.cfg.sources_root;
-    let dir = inside(root, q.pfad.as_deref().unwrap_or("")).or_else(|| inside(root, ""));
+    let dir = inside(root, q.path.as_deref().unwrap_or("")).or_else(|| inside(root, ""));
     let Some(dir) = dir else {
         let b = Browser {
             t: crate::i18n::t(),
@@ -438,17 +438,17 @@ async fn backup_one(State(s): State<AppState>, Path(id): Path<i64>) -> AppResult
         s.queue.repo_state(),
         crate::engine::RepoState::NotConfigured
     ) {
-        return Ok(Redirect::to("/einstellungen#speicherziel").into_response());
+        return Ok(Redirect::to("/settings#storage").into_response());
     }
     let source = db::sources::get(&s.db, id)
         .await?
         .ok_or(AppError::NotFound)?;
     s.queue.backup_one(&source).await?;
-    Ok(Redirect::to("/quellen").into_response())
+    Ok(Redirect::to("/sources").into_response())
 }
 
 async fn delete(State(s): State<AppState>, Path(id): Path<i64>) -> AppResult<Response> {
     db::sources::delete(&s.db, id).await?;
     s.ha.republish.notify_one();
-    Ok(Redirect::to("/quellen").into_response())
+    Ok(Redirect::to("/sources").into_response())
 }

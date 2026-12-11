@@ -4,7 +4,7 @@
 //!
 //! The language of a request is kept in a task-local, so formatting helpers
 //! and views need no extra parameter. Outside a request (jobs, MQTT) the
-//! caller picks the language with [`Lang::scope`]; without one it is German.
+//! caller picks the language with [`Lang::scope`]; without one it is English.
 
 mod de;
 mod en;
@@ -28,8 +28,8 @@ pub const COOKIE: &str = "lang";
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Lang {
-    #[default]
     De,
+    #[default]
     En,
 }
 
@@ -73,7 +73,7 @@ impl Lang {
             .find(|l| s == l.code() || s.starts_with(&format!("{}-", l.code())))
     }
 
-    /// Cookie first, then the browser's preference, else German.
+    /// Cookie first, then the browser's preference, else English.
     pub fn from_headers(h: &HeaderMap) -> Lang {
         crate::web::cookie(h, COOKIE)
             .and_then(|v| Lang::parse(&v))
@@ -93,6 +93,14 @@ impl Lang {
 
 tokio::task_local! {
     static LANG: Lang;
+}
+
+#[cfg(test)]
+impl Lang {
+    /// Run `f` with this language, for synchronous tests.
+    pub fn with<R>(self, f: impl FnOnce() -> R) -> R {
+        LANG.sync_scope(self, f)
+    }
 }
 
 /// Language of the current request or job.
@@ -143,7 +151,7 @@ pub struct LangForm {
     lang: String,
 }
 
-/// `POST /sprache`: remember the choice and go back.
+/// `POST /lang`: remember the choice and go back.
 pub async fn set(headers: HeaderMap, Form(f): Form<LangForm>) -> Response {
     let l = Lang::parse(&f.lang).unwrap_or_default();
     let back = crate::web::referer_path(&headers).unwrap_or_else(|| "/".into());
@@ -179,7 +187,7 @@ mod tests {
 
     #[tokio::test]
     async fn scope_sets_the_language() {
-        assert_eq!(lang(), Lang::De);
-        assert_eq!(Lang::En.scope(async { lang() }).await, Lang::En);
+        assert_eq!(lang(), Lang::En);
+        assert_eq!(Lang::De.scope(async { lang() }).await, Lang::De);
     }
 }

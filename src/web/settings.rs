@@ -27,19 +27,19 @@ use crate::{
 
 pub fn routes() -> Router<AppState> {
     Router::new()
-        .route("/einstellungen", get(page))
-        .route("/einstellungen/speicherziel", post(save_storage))
-        .route("/einstellungen/server-schluessel", post(forget_host_key))
-        .route("/einstellungen/mqtt", post(save_mqtt))
-        .route("/einstellungen/zeitplan", post(save_schedule))
-        .route("/einstellungen/restore-test", post(save_restore_test))
-        .route("/einstellungen/restore-test/jetzt", post(restore_test_now))
-        .route("/einstellungen/luecken", post(save_gaps))
-        .route("/einstellungen/ausnahmen", post(save_excludes))
-        .route("/einstellungen/bandbreite", post(save_bandwidth))
-        .route("/einstellungen/export", get(export))
-        .route("/einstellungen/import", post(import_preview))
-        .route("/einstellungen/import/anwenden", post(import_apply))
+        .route("/settings", get(page))
+        .route("/settings/storage", post(save_storage))
+        .route("/settings/host-key", post(forget_host_key))
+        .route("/settings/mqtt", post(save_mqtt))
+        .route("/settings/schedule", post(save_schedule))
+        .route("/settings/restore-test", post(save_restore_test))
+        .route("/settings/restore-test/now", post(restore_test_now))
+        .route("/settings/gaps", post(save_gaps))
+        .route("/settings/excludes", post(save_excludes))
+        .route("/settings/bandwidth", post(save_bandwidth))
+        .route("/settings/export", get(export))
+        .route("/settings/import", post(import_preview))
+        .route("/settings/import/apply", post(import_apply))
 }
 
 #[derive(Template)]
@@ -104,8 +104,8 @@ impl Target {
 
 #[derive(Deserialize)]
 struct PageQuery {
-    gespeichert: Option<String>,
-    fehler: Option<String>,
+    saved: Option<String>,
+    error: Option<String>,
 }
 
 pub fn connection_text(c: &Connection) -> (String, &'static str) {
@@ -169,8 +169,8 @@ async fn page(
         layout: Layout::new(&st, theme, "settings").await?,
         test_last,
         test_next,
-        saved: q.gespeichert,
-        error: q.fehler.as_deref().and_then(error_text),
+        saved: q.saved,
+        error: q.error.as_deref().and_then(error_text),
         password_set: st.settings.mqtt_password().is_some(),
         password_env: st
             .settings
@@ -189,28 +189,28 @@ async fn page(
 }
 
 fn back(saved: &str) -> Response {
-    Redirect::to(&format!("/einstellungen?gespeichert={saved}")).into_response()
+    Redirect::to(&format!("/settings?saved={saved}")).into_response()
 }
 
 fn failed(code: &str) -> Response {
-    Redirect::to(&format!("/einstellungen?fehler={code}")).into_response()
+    Redirect::to(&format!("/settings?error={code}")).into_response()
 }
 
 fn error_text(code: &str) -> Option<String> {
     let t = t();
     let text = match code {
         "port" => t.set_err_port,
-        "bandbreite" => t.set_err_bandwidth,
+        "bandwidth" => t.set_err_bandwidth,
         "host" => t.set_err_host,
-        "cron" | "testplan" => t.set_err_cron,
+        "cron" | "test-schedule" => t.set_err_cron,
         "endpoint" => t.tg_err_endpoint,
         "bucket" => t.tg_err_bucket,
-        "pfad" => t.tg_err_path,
+        "path" => t.tg_err_path,
         "webdav" => t.tg_err_webdav,
         "sftp" => t.tg_err_sftp,
-        "sftp-pfad" => t.tg_err_sftp_path,
+        "sftp-path" => t.tg_err_sftp_path,
         "rest" => t.tg_err_rest,
-        "passwort" => t.tg_err_pw,
+        "password" => t.tg_err_pw,
         _ => return None,
     };
     Some(text.into())
@@ -333,10 +333,10 @@ async fn save_storage(
     }
     let path = f.path.trim().trim_matches('/').to_string();
     if path.split('/').any(|p| p == "..") {
-        return Ok(failed("pfad"));
+        return Ok(failed("path"));
     }
     if !f.password.is_empty() && f.password.chars().count() < 10 {
-        return Ok(failed("passwort"));
+        return Ok(failed("password"));
     }
     let kind = crate::settings::TargetKind::parse(&f.kind).unwrap_or_default();
     let sftp = match f.sftp_host.trim() {
@@ -352,7 +352,7 @@ async fn save_storage(
     }
     let sftp_path = f.sftp_path.trim().trim_matches('/');
     if sftp_path.split('/').any(|p| p == "..") {
-        return Ok(failed("sftp-pfad"));
+        return Ok(failed("sftp-path"));
     }
     let webdav = match f.webdav_url.trim() {
         "" => String::new(),
@@ -409,7 +409,7 @@ async fn save_storage(
         })
         .await?;
     let Some(password) = generated else {
-        return Ok(back("speicherziel"));
+        return Ok(back("storage"));
     };
     tracing::info!("repository password generated");
     let page = PasswordPage {
@@ -426,14 +426,14 @@ async fn save_storage(
 async fn forget_host_key(State(st): State<AppState>) -> AppResult<Response> {
     let host = st.settings.get().storage.sftp_host;
     if host.is_empty() {
-        return Ok(back("speicherziel"));
+        return Ok(back("storage"));
     }
     let dir = st.cfg.data_dir.clone();
     tokio::task::spawn_blocking(move || crate::ssh::forget_host(&dir, &host))
         .await
         .map_err(anyhow::Error::from)??;
     st.queue.recheck().await;
-    Ok(Redirect::to("/einstellungen?gespeichert=serverschluessel#speicherziel").into_response())
+    Ok(Redirect::to("/settings?saved=host-key#storage").into_response())
 }
 
 #[derive(Deserialize)]
@@ -526,7 +526,7 @@ async fn save_schedule(
         return Ok(failed("cron"));
     }
     st.settings.update(|s| s.schedule = expr).await?;
-    Ok(back("zeitplan"))
+    Ok(back("schedule"))
 }
 
 #[derive(Deserialize)]
@@ -541,7 +541,7 @@ async fn save_restore_test(
 ) -> AppResult<Response> {
     let expr = f.cron.trim().to_string();
     if !expr.is_empty() && scheduler::parse(&expr).is_none() {
-        return Ok(failed("testplan"));
+        return Ok(failed("test-schedule"));
     }
     st.settings
         .update(|s| s.restore_test_schedule = expr)
@@ -551,7 +551,7 @@ async fn save_restore_test(
 
 async fn restore_test_now(State(st): State<AppState>) -> AppResult<Response> {
     st.queue.restore_test().await?;
-    Ok(Redirect::to("/verlauf").into_response())
+    Ok(Redirect::to("/history").into_response())
 }
 
 #[derive(Deserialize)]
@@ -569,7 +569,7 @@ async fn save_gaps(State(st): State<AppState>, Form(f): Form<GapsForm>) -> AppRe
         .map(String::from)
         .collect();
     st.settings.update(|s| s.gap_paths = paths).await?;
-    Ok(back("luecken"))
+    Ok(back("gaps"))
 }
 
 #[derive(Deserialize)]
@@ -588,11 +588,11 @@ async fn save_bandwidth(
     } else {
         match v.parse::<u32>() {
             Ok(n) if n <= 100_000 => n,
-            _ => return Ok(failed("bandbreite")),
+            _ => return Ok(failed("bandwidth")),
         }
     };
     st.settings.update(|s| s.bandwidth_mbit = mbit).await?;
-    Ok(back("bandbreite"))
+    Ok(back("bandwidth"))
 }
 
 #[derive(Deserialize)]
@@ -613,7 +613,7 @@ async fn save_excludes(
         .map(String::from)
         .collect();
     st.settings.update(|s| s.global_excludes = list).await?;
-    Ok(back("ausnahmen"))
+    Ok(back("excludes"))
 }
 
 async fn export(State(st): State<AppState>) -> AppResult<Response> {
@@ -659,7 +659,7 @@ async fn import_preview(
 ) -> AppResult<Response> {
     let mut text = None;
     while let Ok(Some(field)) = form.next_field().await {
-        if field.name() == Some("datei") {
+        if field.name() == Some("file") {
             text = field.bytes().await.ok();
         }
     }
@@ -756,7 +756,7 @@ async fn import_apply(State(st): State<AppState>, Form(f): Form<ApplyForm>) -> A
             st.ha.republish.notify_one();
             Ok(back("import"))
         }
-        Err(_) => Ok(Redirect::to("/einstellungen#konfiguration").into_response()),
+        Err(_) => Ok(Redirect::to("/settings#config").into_response()),
     }
 }
 

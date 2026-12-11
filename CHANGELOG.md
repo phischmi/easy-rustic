@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.0 (English first)
+
+- **URLs are English:** `/sources`, `/restore`, `/retention`, `/history`, `/settings`, `/lang` and so on,
+  including query parameters and anchors (`?path=`, `#storage`). The German paths are gone without
+  redirects; update bookmarks.
+- The web UI falls back to English when neither a cookie nor the browser asks for a supported language
+  (before: German). The Home Assistant language of new installations is English; a language already
+  chosen in the settings stays.
+- Docs, changelog and code comments name the English UI labels. GitHub release notes are taken from
+  `CHANGELOG.md`.
+
 ## 0.5.1
 
 - The footer follows the selected language completely ("mit ❤️ und 🤖 programmiert" / "coded with ❤️ and

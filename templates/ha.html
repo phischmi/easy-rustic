@@ -23,11 +23,11 @@
     <span>{{ t.ha_not_connected_text }}</span>
     {% endif %}
   </div>
-  <a class="banner-link" href="/einstellungen#mqtt">{% if configured %}{{ t.ha_change }}{% else %}{{ t.ha_set_up }}{% endif %}</a>
+  <a class="banner-link" href="/settings#mqtt">{% if configured %}{{ t.ha_change }}{% else %}{{ t.ha_set_up }}{% endif %}</a>
 </section>
 
 <div class="row">
-  <section class="card entities" id="entitaeten">
+  <section class="card entities" id="entities">
     <div class="card-head">
       <h2>{{ t.ha_entities }}</h2>
       <span class="muted small">{{ (t.ha_active)(active.clone(), entities.len()) }}</span>
@@ -40,7 +40,7 @@
           <code class="muted">{{ e.entity_id }}</code>
         </div>
         <span class="entity-value">{{ e.value }}</span>
-        <form method="post" action="/home-assistant/entitaet">
+        <form method="post" action="/home-assistant/entity">
           <input type="hidden" name="id" value="{{ e.id }}">
           <button class="switch" type="submit" role="switch" aria-checked="{% if e.on %}true{% else %}false{% endif %}" aria-label="{{ e.label }}: {% if e.on %}{{ t.ha_disable }}{% else %}{{ t.ha_enable }}{% endif %}"><span></span></button>
         </form>
@@ -50,11 +50,11 @@
   </section>
 
   <div class="side-col">
-    <section class="card stack-s" id="regeln">
+    <section class="card stack-s" id="rules">
       <h2>{{ t.ha_when }}</h2>
       <p class="muted small">{{ t.ha_switches }} <code>{{ problem_ids }}</code> {{ t.ha_switches_after }}</p>
       {% if !reasons.is_empty() %}<p class="alert small">{{ t.ha_active_now }} {% for r in reasons %}{% if !loop.first %} · {% endif %}{{ r }}{% endfor %}</p>{% endif %}
-      <form method="post" action="/home-assistant/regeln" class="rules">
+      <form method="post" action="/home-assistant/rules" class="rules">
         {% for r in rules %}
         <div class="rule">
           <input type="checkbox" id="rule-{{ r.key }}" name="{{ r.key }}" value="1" {% if r.on %}checked{% endif %}>

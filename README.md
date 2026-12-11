@@ -16,13 +16,14 @@ every commit: restic verifies and restores what easy-rustic wrote.
 > restoring files (browse, search, download, ZIP), retention with a weekly cleanup, the storage limit
 > and configuration export/import. Next up: Postgres dumps and automatic restore tests (M4).
 
-The UI is in German and English.
+The UI is in English and German.
 
 ## Languages
 
-Each browser picks its own language: the switch at the bottom of the sidebar, otherwise the browser's
-language, otherwise German. Texts sent to Home Assistant (entity names, problem messages) use the
-language set under **Settings → Home Assistant (MQTT)**; the entity ids stay the same in every language.
+Each browser picks its own language: the language switch in the top bar, otherwise the browser's
+language, otherwise English. Texts sent to Home Assistant (entity names, problem messages) use the
+language set under **Settings → Home Assistant (MQTT)** (English unless changed); the entity ids stay the
+same in every language.
 
 To add a language, copy `src/i18n/en.rs`, translate it and add a variant to `Lang` in
 `src/i18n/mod.rs`. A missing text is a compile error. Texts with numbers or names are functions, so

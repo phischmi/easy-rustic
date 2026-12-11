@@ -7,7 +7,7 @@
     <h1>{{ t.nav_sources }}</h1>
     <p class="muted">{{ summary }}</p>
   </div>
-  <a class="button primary" href="/quellen/neu">+ {{ t.src_add }}</a>
+  <a class="button primary" href="/sources/new">+ {{ t.src_add }}</a>
 </header>
 
 {% for g in gaps %}
@@ -17,7 +17,7 @@
     <strong>{{ t.src_gap }} {{ g }}</strong>
     <span>{{ t.src_gap_text }}</span>
   </div>
-  <a class="button outline-warn" href="/quellen/neu?pfad={{ g|urlencode }}">{{ t.src_gap_add }}</a>
+  <a class="button outline-warn" href="/sources/new?path={{ g|urlencode }}">{{ t.src_gap_add }}</a>
 </section>
 {% endfor %}
 
@@ -25,7 +25,7 @@
 <section class="card stack-s">
   <h2>{{ t.src_none }}</h2>
   <p class="muted">{{ t.src_none_text }}</p>
-  <p><a class="button primary" href="/quellen/neu">{{ t.src_first }}</a></p>
+  <p><a class="button primary" href="/sources/new">{{ t.src_first }}</a></p>
 </section>
 {% else %}
 <section class="source-grid">
@@ -34,11 +34,11 @@
     <div class="source-head">
       <span class="source-badge" aria-hidden="true">{{ c.badge }}</span>
       <div class="source-title">
-        <h2><a class="stretched" href="/quellen/{{ c.id }}" aria-label="{{ c.name }}: {{ t.edit }}">{{ c.name }}</a></h2>
+        <h2><a class="stretched" href="/sources/{{ c.id }}" aria-label="{{ c.name }}: {{ t.edit }}">{{ c.name }}</a></h2>
         <span class="muted small path">{{ c.path }}</span>
         <span class="source-state tone-{{ c.tone }}">● {{ c.state }}</span>
       </div>
-      <form class="source-action" method="post" action="/quellen/{{ c.id }}/sichern">
+      <form class="source-action" method="post" action="/sources/{{ c.id }}/backup">
         <button class="icon-button" type="submit" title="{{ t.backup_now }}" aria-label="{{ c.name }}: {{ t.backup_now }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.6 1.5A3.75 3.75 0 0 1 17.5 18"/><path d="M12 12v9M8.5 15.5 12 12l3.5 3.5"/></svg></button>
       </form>
     </div>

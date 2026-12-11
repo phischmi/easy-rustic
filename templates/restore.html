@@ -26,9 +26,9 @@
   <section class="card files-card">
     <div class="files-head">
       <span class="step">2 · {{ t.rs_step_find }} – {{ t.rs_state }} {{ picked }}</span>
-      <form class="search" role="search" hx-get="/zurueckholen/liste" hx-target="#files" hx-swap="outerHTML" hx-trigger="input changed delay:300ms from:input, submit">
-        <input type="hidden" name="stand" value="{{ stand }}">
-        <input type="hidden" name="pfad" value="{{ pfad }}">
+      <form class="search" role="search" hx-get="/restore/list" hx-target="#files" hx-swap="outerHTML" hx-trigger="input changed delay:300ms from:input, submit">
+        <input type="hidden" name="at" value="{{ at }}">
+        <input type="hidden" name="path" value="{{ path }}">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
         <input type="search" name="q" value="{{ query }}" placeholder="{{ t.rs_search_placeholder }}" aria-label="{{ t.rs_search }}" autocomplete="off">
       </form>
@@ -45,11 +45,11 @@
     <fieldset class="targets">
       <legend>{{ t.rs_where }}</legend>
       <label class="target selected">
-        <input type="radio" name="ziel" value="restore" checked form="restore-form">
+        <input type="radio" name="target" value="restore" checked form="restore-form">
         <span><strong>{{ t.rs_to_dir }}</strong><span class="small">{{ restore_dir }}/&lt;{{ t.rs_date }}&gt; · {{ t.rs_recommended }}</span></span>
       </label>
       <label class="target disabled">
-        <input type="radio" name="ziel" value="original" disabled>
+        <input type="radio" name="target" value="original" disabled>
         <span><strong>{{ t.rs_to_original }}</strong><span class="small muted">{{ t.rs_later }}</span></span>
       </label>
     </fieldset>
