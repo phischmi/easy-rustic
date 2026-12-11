@@ -111,6 +111,7 @@ pub struct Tr {
     pub switch_lang: &'static str,
     pub logout: &'static str,
     pub source_code: &'static str,
+    pub footer_credit: &'static str,
     pub storage_target: &'static str,
     pub local_folder: &'static str,
     pub not_set_up: &'static str,
