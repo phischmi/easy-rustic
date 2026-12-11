@@ -1,4 +1,4 @@
-//! "Was wird gesichert?": source cards, the source form with a folder
+//! "What is backed up?": source cards, the source form with a folder
 //! browser limited to the mounted sources, and removing a source.
 
 use std::path::Path as FsPath;

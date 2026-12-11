@@ -1,4 +1,4 @@
-//! "Datei zurückholen": pick a point in time, find files (browse or search
+//! "Restore files": pick a point in time, find files (browse or search
 //! the cached file list), restore them into /restore or download them.
 
 use std::{

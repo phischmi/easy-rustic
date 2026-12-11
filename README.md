@@ -114,8 +114,8 @@ capabilities except `DAC_READ_SEARCH`, `CHOWN` and `FOWNER` and sets `no-new-pri
 ## NAS snapshots
 
 Backing up a live folder can catch files mid-change. UGOS makes daily btrfs snapshots, which don't
-change. Point a source at the folder that holds them and tick **Der Ordner enthält die täglichen
-Snapshots der NAS**: each backup then takes the newest snapshot (plus an optional subfolder such as
+change. Point a source at the folder that holds them and tick **The folder holds the NAS's daily
+snapshots**: each backup then takes the newest snapshot (plus an optional subfolder such as
 `Fotos`). It is recorded under the folder's fixed path, so every backup builds on the previous one
 even though the snapshot's name changes daily. "Newest" means the highest name in natural order
 (dates and counters sort correctly); the form shows which one that is. If no new snapshot appears
@@ -171,7 +171,7 @@ container stops, the entities show as unavailable.
 
 **Restore files** shows one point in time per day. Pick one, open folders or search by name (the
 file list of a state is read once and kept in the database), tick files or folders and press
-**Zurückholen**. They go into a new folder below `/restore`, e.g.
+**Restore**. They go into a new folder below `/restore`, e.g.
 `/restore/2026-12-09_1430/sources/volume1/Fotos/…`; nothing is ever overwritten. A single file can be
 downloaded directly, a folder as a ZIP. Restoring to the original place comes later.
 

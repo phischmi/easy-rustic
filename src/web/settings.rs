@@ -1,4 +1,4 @@
-//! Einstellungen: storage target, MQTT broker, schedule and the paths of
+//! Settings: storage target, MQTT broker, schedule and the paths of
 //! the gap banner.
 
 use askama::Template;

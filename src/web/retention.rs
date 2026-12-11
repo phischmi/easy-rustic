@@ -1,4 +1,4 @@
-//! "Aufbewahrung": how long old states stay, the weekly cleanup and the
+//! "Retention": how long old states stay, the weekly cleanup and the
 //! storage limit.
 
 use std::collections::BTreeMap;

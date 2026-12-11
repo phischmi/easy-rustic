@@ -1,4 +1,4 @@
-//! Verlauf: every job with its result.
+//! History: every job with its result.
 
 use askama::Template;
 use axum::{

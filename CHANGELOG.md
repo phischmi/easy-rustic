@@ -61,33 +61,33 @@
   longer fills with time zone warnings.
 - Theme, language and sign-out moved into a bar with icons at the top of the page; one button cycles
   through system, light and dark.
-- Retention presets and the preview say how far back they reach („reicht 1 Jahr zurück“) instead of a
+- Retention presets and the preview say how far back they reach ("reaches back 1 year") instead of a
   month that read like an end date.
 
 ## 0.3.5
 
-- The storage target is set up in the UI (Einstellungen → Speicherziel): S3 address, bucket, folder,
+- The storage target is set up in the UI (Settings → Storage target): S3 address, bucket, folder,
   access key, secret key, region. easy-rustic starts without one and points there from the overview.
 - The repository password can be left empty: easy-rustic then creates a strong one and shows it once.
   Secret key and password are stored in the database under `/data` and never shown again.
 - `RUSTIC_REPOSITORY`, `RUSTIC_PASSWORD(_FILE)` and the `AWS_*` variables still work and win over the UI.
 - The form checks the bucket name against the S3 rules (lowercase, no underscores).
-- „Jetzt sichern“ without a storage target leads to the form instead of queueing failing jobs.
+- "Back up now" without a storage target leads to the form instead of queueing failing jobs.
 - Login works over plain `http://` in the LAN without `EASY_RUSTIC_PUBLIC_URL`: the session cookie gets
   `Secure` only when the request came over HTTPS (`X-Forwarded-Proto` from the proxy). A public URL
   still fixes it either way.
-- README: new section „Only in the LAN“ (no domain, published port, what stays unencrypted).
+- README: new section "Only in the LAN" (no domain, published port, what stays unencrypted).
 
 ## 0.3.4
 
-- „Speicherziel einrichten“ also creates the S3 bucket if it does not exist yet; an existing bucket is
-  left alone. A missing bucket now reads as „not set up yet“ instead of „unreachable“.
+- "Set up storage target" also creates the S3 bucket if it does not exist yet; an existing bucket is
+  left alone. A missing bucket now reads as "not set up yet" instead of "unreachable".
 
 ## 0.3.3
 
 - The UI is available in German and English: switch in the sidebar, otherwise the browser's language,
   otherwise German. The choice is a cookie per browser.
-- New setting „Sprache in Home Assistant“ for entity names and problem texts (default German; part of
+- New setting "Language in Home Assistant" for entity names and problem texts (default German; part of
   the configuration export). Entity ids do not change.
 - Job results and errors are stored language-neutral and shown in the reader's language; entries from
   older versions stay as they were.
@@ -102,18 +102,18 @@
 - Prune waits until running downloads and file-list builds have finished; it deletes pack files at once.
 - The storage limit stops without deleting anything and reports a problem if more than 20 states would
   have to go.
-- The rule „Aufräumen nicht gelaufen“ is on by default.
+- The rule "Cleanup has not run" is on by default.
 - The snapshot name filter from 0.3.1 is gone again (simpler; it comes back if needed).
 - README: keep the repository password and S3 keys outside the NAS; no `restic prune` alongside
   easy-rustic.
 
 ## 0.3.0 – Milestone 3: restore, retention, storage limit
 
-- „Datei zurückholen“: one point in time per day (with time, weekly or monthly state), folder browser
+- "Restore files": one point in time per day (with time, weekly or monthly state), folder browser
   with breadcrumb and search over a file list cached in SQLite (built once per state, in the
   background), multi-select with count and size. Restores go into a new dated folder below `/restore`
   and never overwrite anything; single files download directly, folders as a streamed ZIP.
-- „Aufbewahrung“: presets Sparsam, Ausgewogen (default) and Gründlich, fine tuning per rule, the
+- "Retention": presets Lean, Balanced (default) and Thorough, fine tuning per rule, the
   matching `restic forget` command, a preview of the points in time kept and of states removed by the
   next cleanup.
 - Cleanup (forget, prune, check) every Sunday at 04:00, or at once from the page; missed runs are made
@@ -136,9 +136,9 @@
 - Schedule: daily at a set time (default 02:00) or a cron expression; a run missed while the container
   was down is caught up within 24 hours.
 - History page with every job, its result and technical details of failures.
-- Settings page: MQTT broker, user and password (stored in the database, shown only as „gesetzt ✓“;
+- Settings page: MQTT broker, user and password (stored in the database, shown only as "set ✓";
   `EASY_RUSTIC_MQTT_PASSWORD_FILE` overrides it), schedule, folders for the warning.
-- Home Assistant over MQTT Discovery: device „easy-rustic“ with nine entities (status, problem, last
+- Home Assistant over MQTT Discovery: device "easy-rustic" with nine entities (status, problem, last
   backup, storage, progress, restore test, start button, suspicious backup, quota too small), retained
   states, availability with last will, reconnect with backoff. Entities can be switched off; problem
   rules with thresholds; test message; example automation to copy.

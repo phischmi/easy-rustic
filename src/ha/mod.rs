@@ -16,10 +16,10 @@ use crate::{
     settings::Rules,
 };
 
-/// "Speichergrenze hat gelöscht" stays on this long.
+/// "Storage limit deleted snapshots" stays on this long.
 pub const ROLLOVER_NOTICE_SECONDS: i64 = 24 * 3600;
 
-/// How long "Testmeldung senden" keeps the problem sensor on.
+/// How long "Send test message" keeps the problem sensor on.
 pub const TEST_SECONDS: i64 = 60;
 
 #[derive(Debug, Clone, PartialEq)]
