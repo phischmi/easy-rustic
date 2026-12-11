@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.1
+
+- The footer follows the selected language completely ("mit ❤️ und 🤖 programmiert" / "coded with ❤️ and
+  🤖"), on the login page too.
+- The language switch is labelled in the language it switches to, as in oxwire.
+- Releases are built when a version bump is merged; there are no `:main` images any more.
+
 ## 0.5.0 (more storage targets)
 
 - New storage targets besides S3, chosen in the settings:
