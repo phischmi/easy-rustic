@@ -113,7 +113,9 @@ impl Bucket {
         let t = t();
         match self {
             Self::Day => (t.stat_short_date)(d.day(), d.month0() as usize),
-            Self::Week | Self::Month => format!("{} {}", t.months_short[d.month0() as usize], d.year()),
+            Self::Week | Self::Month => {
+                format!("{} {}", t.months_short[d.month0() as usize], d.year())
+            }
         }
     }
 }
