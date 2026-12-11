@@ -1,13 +1,14 @@
 # Tests on every push and pull request; container image to GHCR:
 #   push to main        -> ghcr.io/<owner>/<repo>:main and :sha-<short>
 #   push to m<N> branch -> :m<N> (milestone builds for acceptance)
+#   push to claude/*    -> :dev (amd64 only, for trying changes live)
 #   tag vX.Y.Z          -> :X.Y.Z, :X.Y and :latest
 #   pull request        -> image is built but not pushed
 name: CI
 
 on:
   push:
-    branches: [main, "m[0-9]*"]
+    branches: [main, "m[0-9]*", "claude/**"]
     tags: ["v*.*.*"]
   pull_request:
   workflow_dispatch:
@@ -95,7 +96,8 @@ jobs:
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, '-') }}
-            type=ref,event=branch
+            type=ref,event=branch,enable=${{ !startsWith(github.ref, 'refs/heads/claude/') }}
+            type=raw,value=dev,enable=${{ startsWith(github.ref, 'refs/heads/claude/') }}
             type=sha,format=short,enable=${{ github.ref == 'refs/heads/main' }}
             type=ref,event=pr
 
@@ -108,10 +110,11 @@ jobs:
 
       # amd64 for the NAS, arm64 for testing on Apple Silicon. Both are
       # cross-compiled on the amd64 runner without QEMU (see Dockerfile).
+      # :dev builds only amd64, which halves the build time.
       - uses: docker/build-push-action@v7
         with:
           context: .
-          platforms: linux/amd64,linux/arm64
+          platforms: ${{ startsWith(github.ref, 'refs/heads/claude/') && 'linux/amd64' || 'linux/amd64,linux/arm64' }}
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

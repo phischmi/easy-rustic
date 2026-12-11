@@ -415,7 +415,8 @@ input.toggle:disabled { opacity: .5; cursor: not-allowed; }
   .sidebar { transition: flex-basis .15s ease; }
   [data-nav="collapsed"] .sidebar { flex-basis: 76px; padding-left: 12px; padding-right: 12px; }
   [data-nav="collapsed"] .sidebar .nav-label,
-  [data-nav="collapsed"] .storage,
+  [data-nav="collapsed"] .storage { display: none; }
+  [data-nav="collapsed"] .sidebar { overflow-x: hidden; }
   [data-nav="collapsed"] .brand { padding: 0 6px 20px; }
   [data-nav="collapsed"] .nav-links a,
   [data-nav="collapsed"] .nav-settings,
