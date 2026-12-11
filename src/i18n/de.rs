@@ -23,6 +23,7 @@ pub static TR: Tr = Tr {
     switch_lang: "Auf Englisch umschalten",
     logout: "Abmelden",
     source_code: "Quellcode",
+    footer_credit: "mit ❤️ und 🤖 programmiert",
     storage_target: "Speicherziel",
     local_folder: "Lokaler Ordner",
     not_set_up: "nicht eingerichtet",
