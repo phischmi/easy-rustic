@@ -214,6 +214,17 @@ pub async fn last_for_source(db: &Db, source_id: i64, only_ok: bool) -> Result<O
     .await?)
 }
 
+/// Finished backups (ok or failed) since `since`, oldest first.
+pub async fn backups_since(db: &Db, since: i64) -> Result<Vec<Job>> {
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {COLS} FROM jobs WHERE kind = 'backup' AND status IN ('ok', 'failed') \
+         AND finished_at >= ? ORDER BY finished_at"
+    )))
+    .bind(since)
+    .fetch_all(db)
+    .await?)
+}
+
 /// All jobs, newest first.
 pub async fn history(db: &Db, limit: i64) -> Result<Vec<Job>> {
     Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(

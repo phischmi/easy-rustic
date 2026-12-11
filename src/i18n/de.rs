@@ -176,8 +176,6 @@ pub static TR: Tr = Tr {
     fc_not_growing: "Speicherbedarf wächst derzeit nicht",
     fc_years: "reicht noch über 5 Jahre",
     fc_weeks: "reicht nur noch wenige Wochen",
-    used_of: |a, b| format!("{a} von {b} belegt"),
-    used: |a| format!("{a} belegt"),
     new_data: |a| format!("{a} neue Daten"),
     st_backup_running: |s| format!("Backup läuft – {s}"),
     st_restore_running: |s| format!("{s} wird zurückgeholt"),
@@ -621,6 +619,80 @@ pub static TR: Tr = Tr {
     h_ok: "erfolgreich",
     h_running: "läuft",
     h_waiting: "wartet",
+    // statistics
+    nav_stats: "Statistik",
+    stat_intro: |t| match t {
+        Some(t) => {
+            format!(
+                "Wie deine Backups bei {t} wachsen und welche Quellen am meisten Platz brauchen."
+            )
+        }
+        None => "Wie deine Backups wachsen und welche Quellen am meisten Platz brauchen.".into(),
+    },
+    stat_range: "Zeitraum",
+    stat_range_30: "30 Tage",
+    stat_range_90: "90 Tage",
+    stat_range_365: "1 Jahr",
+    stat_range_all: "Gesamt",
+    stat_stored: "Belegt",
+    stat_change: |d| format!("{d} im Zeitraum"),
+    stat_unchanged: "im Zeitraum unverändert",
+    stat_dedup: "Gespart durch Deduplizierung",
+    stat_dedup_sub: |b, n| {
+        if n == 1 {
+            format!("1 Wiederherstellungspunkt bräuchte {b}")
+        } else {
+            format!("{n} Wiederherstellungspunkte bräuchten {b}")
+        }
+    },
+    stat_backups: "Backups",
+    stat_success: |p, f| match f {
+        0 => "alle erfolgreich".into(),
+        1 => format!("{p} % erfolgreich, 1 fehlgeschlagen"),
+        _ => format!("{p} % erfolgreich, {f} fehlgeschlagen"),
+    },
+    stat_new: "Neue Daten",
+    stat_per_day: |b| format!("Ø {b} pro Tag"),
+    stat_storage_title: "Speicher im Zeitverlauf",
+    stat_storage_hint: "Belegt ist, was das Speicherziel mit allen Wiederherstellungspunkten enthält; gesicherte Daten ist die aktuelle Größe deiner Quellen.",
+    stat_series_stored: "Belegt",
+    stat_quota: "Kontingent",
+    stat_new_title: |b| {
+        match b {
+            0 => "Neue Daten pro Tag",
+            1 => "Neue Daten pro Woche",
+            _ => "Neue Daten pro Monat",
+        }
+        .into()
+    },
+    stat_new_hint: "Was die Backups nach der Deduplizierung hinzugefügt haben. Ein Ausschlag heißt: Viele Dateien haben sich auf einmal geändert.",
+    stat_week_of: |d| format!("Woche ab {d}"),
+    stat_n_backups: |n| {
+        if n == 1 {
+            "1 Backup".into()
+        } else {
+            format!("{n} Backups")
+        }
+    },
+    stat_short_date: |d, m| format!("{d}. {}", TR.months_short[m]),
+    stat_too_little: "Noch zu wenig Verlauf. Das Diagramm füllt sich nach ein paar Tagen mit Backups.",
+    stat_no_backups: "Keine Backups in diesem Zeitraum.",
+    stat_as_table: "Als Tabelle anzeigen",
+    stat_col_date: "Datum",
+    stat_sources_title: "Quellen nach Größe",
+    stat_sources_hint: "Größe und Dateien laut letztem erfolgreichem Backup; die übrigen Spalten gelten für den gewählten Zeitraum.",
+    stat_col_source: "Quelle",
+    stat_col_size: "Größe",
+    stat_col_files: "Dateien",
+    stat_col_new: "Neue Daten",
+    stat_col_avg: "Ø pro Backup",
+    stat_col_duration: "Ø Dauer",
+    stat_col_dur: "Dauer",
+    stat_col_success: "Erfolgreich",
+    stat_no_sources: "Noch keine Quelle gesichert.",
+    stat_largest_title: "Größte Backups",
+    stat_largest_hint: "Die Läufe dieses Zeitraums, die am meisten neue Daten hinzugefügt haben.",
+    stat_col_when: "Wann",
     msg,
 };
 

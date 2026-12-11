@@ -132,6 +132,19 @@ pub fn date(ts: i64, now: i64) -> String {
     (t().date)(d.day(), d.month0() as usize, year)
 }
 
+/// The local calendar day of a time.
+pub fn local_date(ts: i64) -> chrono::NaiveDate {
+    local(ts).date_naive()
+}
+
+/// Start of a local calendar day as unix time.
+pub fn day_start(d: chrono::NaiveDate) -> i64 {
+    let midnight = d.and_hms_opt(0, 0, 0).expect("midnight");
+    tz().from_local_datetime(&midnight)
+        .earliest()
+        .map_or_else(|| midnight.and_utc().timestamp(), |t| t.timestamp())
+}
+
 /// `vor 3 Tagen`
 pub fn ago(ts: i64, now: i64) -> String {
     (t().ago)((now - ts).max(0))

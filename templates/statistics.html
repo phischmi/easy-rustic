@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% block title %}{{ layout.t.nav_stats }}{% endblock %}
+{% block content %}
+{% let t = layout.t %}
+<header class="page-head">
+  <div>
+    <h1>{{ t.nav_stats }}</h1>
+    <p class="muted">{{ intro }}</p>
+  </div>
+</header>
+<nav class="segmented" aria-label="{{ t.stat_range }}">
+  {% for r in ranges %}<a href="/statistics?range={{ r.key }}"{% if r.current %} aria-current="page"{% endif %}>{{ r.label }}</a>{% endfor %}
+</nav>
+<div class="stack">
+<section class="metrics" aria-label="{{ t.ov_metrics }}">
+  {% for m in metrics %}
+  <div class="card metric">
+    <span class="muted small">{{ m.label }}</span>
+    <span class="metric-value {{ m.tone }}">{{ m.value }}</span>
+    <span class="muted small">{{ m.sub }}</span>
+  </div>
+  {% endfor %}
+</section>
+
+<section class="card chart-card">
+  <div class="card-head"><h2>{{ t.stat_storage_title }}</h2></div>
+  <p class="muted small">{{ t.stat_storage_hint }}</p>
+  {% if let Some(c) = storage %}
+  <ul class="legend">
+    {% for l in c.lines %}<li><span class="key key-line {{ l.class }}" aria-hidden="true"></span>{{ l.name }}</li>{% endfor %}
+  </ul>
+  {% let f = c.frame %}
+  <svg class="chart" viewBox="0 0 {{ f.w }} {{ f.h }}" role="img" aria-label="{{ t.stat_storage_title }}">
+    {% for y in f.y_ticks %}
+    <line class="grid" x1="{{ f.left }}" x2="{{ f.right }}" y1="{{ y.pos }}" y2="{{ y.pos }}"/>
+    <text class="axis" x="{{ f.left - 8.0 }}" y="{{ y.pos + 4.0 }}" text-anchor="end">{{ y.label }}</text>
+    {% endfor %}
+    {% for x in f.x_ticks %}
+    <text class="axis" x="{{ x.pos }}" y="{{ f.h - 8.0 }}" text-anchor="{% if loop.first %}start{% else if loop.last %}end{% else %}middle{% endif %}">{{ x.label }}</text>
+    {% endfor %}
+    {% for l in c.lines %}<path class="series {{ l.class }}" d="{{ l.path }}"/>{% endfor %}
+    {% if let Some(q) = c.quota %}
+    <line class="reference" x1="{{ f.left }}" x2="{{ f.right }}" y1="{{ q.y }}" y2="{{ q.y }}"/>
+    <text class="axis" x="{{ f.right }}" y="{{ q.y - 6.0 }}" text-anchor="end">{{ q.label }}</text>
+    {% endif %}
+    {% for l in c.lines %}{% if let Some(e) = l.end %}<text class="label" x="{{ l.end_x }}" y="{{ e.pos + 4.0 }}">{{ e.label }}</text>{% endif %}{% endfor %}
+    {% for b in c.bands %}
+    <g class="hit" data-tip="{{ b.tip }}">
+      <rect class="hit-area" x="{{ b.x }}" y="{{ f.top }}" width="{{ b.w }}" height="{{ f.base - f.top }}"/>
+      <line class="cross" x1="{{ b.cx }}" x2="{{ b.cx }}" y1="{{ f.top }}" y2="{{ f.base }}"/>
+      {% for d in b.dots %}<circle class="dot-mark {{ d.class }}" cx="{{ d.cx }}" cy="{{ d.cy }}" r="4"/>{% endfor %}
+    </g>
+    {% endfor %}
+  </svg>
+  <details class="tech">
+    <summary>{{ t.stat_as_table }}</summary>
+    <div class="table-wrap"><table class="data">
+      <thead><tr><th>{{ t.stat_col_date }}</th><th class="num">{{ t.stat_series_stored }}</th><th class="num">{{ t.m_protected }}</th></tr></thead>
+      <tbody>{% for (d, a, b) in c.rows %}<tr><td>{{ d }}</td><td class="num">{{ a }}</td><td class="num">{{ b }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </details>
+  {% else %}
+  <p class="muted empty-chart">{{ t.stat_too_little }}</p>
+  {% endif %}
+</section>
+
+<section class="card chart-card">
+  <div class="card-head"><h2>{{ new_title }}</h2></div>
+  <p class="muted small">{{ t.stat_new_hint }}</p>
+  {% if let Some(c) = new_data %}
+  {% let f = c.frame %}
+  <svg class="chart" viewBox="0 0 {{ f.w }} {{ f.h }}" role="img" aria-label="{{ c.title }}">
+    {% for y in f.y_ticks %}
+    <line class="grid" x1="{{ f.left }}" x2="{{ f.right }}" y1="{{ y.pos }}" y2="{{ y.pos }}"/>
+    <text class="axis" x="{{ f.left - 8.0 }}" y="{{ y.pos + 4.0 }}" text-anchor="end">{{ y.label }}</text>
+    {% endfor %}
+    {% for x in f.x_ticks %}
+    <text class="axis" x="{{ x.pos }}" y="{{ f.h - 8.0 }}" text-anchor="middle">{{ x.label }}</text>
+    {% endfor %}
+    {% for col in c.cols %}
+    <g class="hit" data-tip="{{ col.tip }}"{% if !col.path.is_empty() %} tabindex="0"{% endif %}>
+      <rect class="hit-area" x="{{ col.slot_x }}" y="{{ f.top }}" width="{{ col.slot_w }}" height="{{ f.base - f.top }}"/>
+      {% if !col.path.is_empty() %}<path class="column chart-1" d="{{ col.path }}"/>{% endif %}
+    </g>
+    {% endfor %}
+  </svg>
+  <details class="tech">
+    <summary>{{ t.stat_as_table }}</summary>
+    <div class="table-wrap"><table class="data">
+      <thead><tr><th>{{ t.stat_col_date }}</th><th class="num">{{ t.stat_col_new }}</th><th class="num">{{ t.stat_backups }}</th></tr></thead>
+      <tbody>{% for (d, a, n) in c.rows %}<tr><td>{{ d }}</td><td class="num">{{ a }}</td><td class="num">{{ n }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </details>
+  {% else %}
+  <p class="muted empty-chart">{{ t.stat_no_backups }}</p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <div class="card-head"><h2>{{ t.stat_sources_title }}</h2></div>
+  <p class="muted small">{{ t.stat_sources_hint }}</p>
+  {% if sources.is_empty() %}
+  <p class="muted">{{ t.stat_no_sources }}</p>
+  {% else %}
+  <div class="table-wrap"><table class="data">
+    <thead><tr>
+      <th>{{ t.stat_col_source }}</th><th class="num">{{ t.stat_col_size }}</th><th class="num">{{ t.stat_col_files }}</th>
+      <th class="num">{{ t.stat_col_new }}</th><th class="num">{{ t.stat_col_avg }}</th><th class="num">{{ t.stat_col_duration }}</th><th class="num">{{ t.stat_col_success }}</th>
+    </tr></thead>
+    <tbody>
+      {% for r in sources %}
+      <tr>
+        <td><span class="src-name">{{ r.name }}</span>{% if r.paused %} <span class="muted small">({{ t.src_paused }})</span>{% endif %}
+          <svg class="size-bar" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect class="track" width="100" height="6"/><rect class="chart-1-fill" width="{{ r.bar }}" height="6"/></svg></td>
+        <td class="num">{{ r.size }}</td><td class="num">{{ r.files }}</td><td class="num">{{ r.new }}</td>
+        <td class="num">{{ r.avg }}</td><td class="num">{{ r.dur }}</td><td class="num">{{ r.success }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+  {% endif %}
+</section>
+
+<section class="card">
+  <div class="card-head"><h2>{{ t.stat_largest_title }}</h2></div>
+  <p class="muted small">{{ t.stat_largest_hint }}</p>
+  {% if largest.is_empty() %}
+  <p class="muted">{{ t.stat_no_backups }}</p>
+  {% else %}
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>{{ t.stat_col_when }}</th><th>{{ t.stat_col_source }}</th><th class="num">{{ t.stat_col_new }}</th><th class="num">{{ t.stat_col_dur }}</th></tr></thead>
+    <tbody>{% for r in largest %}<tr><td>{{ r.when }}</td><td>{{ r.label }}</td><td class="num">{{ r.added }}</td><td class="num">{{ r.dur }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% endif %}
+</section>
+</div>
+{% endblock %}

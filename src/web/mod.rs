@@ -11,6 +11,7 @@ mod restore;
 mod retention;
 mod settings;
 mod sources;
+mod stats;
 pub mod theme;
 
 use axum::{
@@ -56,6 +57,7 @@ pub fn router(state: AppState) -> Router {
         .merge(history::routes())
         .merge(restore::routes())
         .merge(retention::routes())
+        .merge(stats::routes())
         .layer(middleware::from_fn_with_state(
             state.clone(),
             auth::require_login,
