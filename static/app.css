@@ -246,6 +246,7 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .source-card:hover { border-color: var(--border-strong); }
 .source-head { display: flex; align-items: flex-start; gap: 14px; }
 .source-badge { width: 44px; height: 44px; border-radius: 12px; background: var(--info-bg); color: var(--info); display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-weight: 700; }
+.source-badge svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .source-title { flex: 1 1 160px; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .source-title h2 { font-size: 17px; }
 .path { overflow-wrap: anywhere; }

@@ -18,7 +18,7 @@
       {% for r in details.runs %}
       <li>
         <span class="dot dot-{{ r.tone }}" aria-hidden="true"></span>
-        <span class="run-when">{{ r.when }}{% if r.tone == "error" %}<span class="visually-hidden"> ({{ t.failed }})</span>{% endif %}</span>
+        <span class="run-when">{{ r.when }} · {{ r.name }}{% if r.tone == "error" %}<span class="visually-hidden"> ({{ t.failed }})</span>{% endif %}</span>
         <span class="muted run-dur">{{ r.dur }}</span>
         <span class="muted run-size">{{ r.size }}</span>
       </li>
