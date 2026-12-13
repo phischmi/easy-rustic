@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.1
+
+- **Recent backups** on the overview names the source of each run.
+- The cards on **What is backed up?** show an icon for the kind of source (folder, NAS snapshot,
+  databases) instead of the first two letters of the name.
+
 ## 0.7.0 (statistics)
 
 - New page **Statistics** in the sidebar, with a period switch (30 days, 90 days, 1 year, all time):

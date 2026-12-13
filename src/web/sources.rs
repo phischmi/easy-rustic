@@ -34,7 +34,10 @@ pub fn routes() -> Router<AppState> {
 
 pub struct Card {
     pub id: i64,
-    pub badge: String,
+    /// Icon: `folder`, `snapshot` or `database`.
+    pub icon: &'static str,
+    /// What the icon shows, for screen readers and as tooltip.
+    pub icon_label: &'static str,
     pub name: String,
     pub path: String,
     pub description: String,
@@ -55,16 +58,14 @@ struct ListPage {
     cards: Vec<Card>,
 }
 
-fn badge(name: &str) -> String {
-    let b: String = name
-        .chars()
-        .filter(|c| c.is_alphanumeric())
-        .take(2)
-        .collect();
-    if b.is_empty() {
-        "Q".into()
+/// The card's icon and its label for a source.
+fn icon(src: &Source, t: &Tr) -> (&'static str, &'static str) {
+    if src.is_postgres() {
+        ("database", t.src_type_database)
+    } else if src.snapshot_mode {
+        ("snapshot", t.src_type_snapshot)
     } else {
-        b.to_uppercase()
+        ("folder", t.src_type_folder)
     }
 }
 
@@ -104,7 +105,8 @@ async fn list(State(s): State<AppState>, theme: Theme) -> AppResult<Response> {
         };
         cards.push(Card {
             id: src.id,
-            badge: badge(&src.name),
+            icon: icon(src, t).0,
+            icon_label: icon(src, t).1,
             name: src.name.clone(),
             path,
             description: src.description.clone(),

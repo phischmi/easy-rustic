@@ -222,6 +222,8 @@ pub struct Metric {
 
 pub struct RunRow {
     pub when: String,
+    /// The source's name.
+    pub name: String,
     pub dur: String,
     pub size: String,
     pub tone: &'static str,
@@ -317,6 +319,7 @@ async fn details_view(s: &AppState) -> AppResult<Details> {
         .into_iter()
         .map(|j| RunRow {
             when: fmt::when(j.started_at.unwrap_or(j.queued_at), now),
+            name: j.label.clone(),
             dur: j
                 .duration_secs()
                 .map(|d| fmt::duration(d as u64))

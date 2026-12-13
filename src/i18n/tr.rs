@@ -286,6 +286,10 @@ pub struct Tr {
     pub src_size: &'static str,
     pub src_last: &'static str,
     pub src_excludes: &'static str,
+    /// What a source card's icon shows.
+    pub src_type_folder: &'static str,
+    pub src_type_snapshot: &'static str,
+    pub src_type_database: &'static str,
     pub src_back: &'static str,
     pub src_pick_hint: &'static str,
     pub src_loading: &'static str,
