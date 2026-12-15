@@ -261,3 +261,99 @@ pub async fn stale_since(db: &Db) -> Result<Option<i64>> {
     .fetch_one(db)
     .await?)
 }
+
+/// How long after a backup finished a later one still counts to the same
+/// run: covers the network retry, which is queued ten minutes after the
+/// failure.
+const RUN_GAP: i64 = 15 * 60;
+
+/// The finished backups of the last run, oldest first: the jobs queued
+/// together ("Back up now" or the schedule) and the retries that followed.
+pub async fn last_run(db: &Db) -> Result<Vec<Job>> {
+    let recent: Vec<Job> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {COLS} FROM jobs WHERE kind = 'backup' AND status IN ('ok', 'failed') \
+         ORDER BY id DESC LIMIT 500"
+    )))
+    .fetch_all(db)
+    .await?;
+    Ok(run_of(recent))
+}
+
+/// Takes finished backups newest first and keeps the run of the newest one:
+/// going back, an older job belongs to it while the run was queued no later
+/// than `RUN_GAP` after that job finished.
+fn run_of(newest_first: Vec<Job>) -> Vec<Job> {
+    let mut run: Vec<Job> = Vec::new();
+    let mut first_queued = i64::MAX;
+    for j in newest_first {
+        let finished = j.finished_at.unwrap_or(j.queued_at);
+        if !run.is_empty() && first_queued > finished + RUN_GAP {
+            break;
+        }
+        first_queued = first_queued.min(j.queued_at);
+        run.push(j);
+    }
+    run.reverse();
+    run
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn job(id: i64, source: i64, queued: i64, started: i64, finished: i64) -> Job {
+        Job {
+            id,
+            kind: KIND_BACKUP.into(),
+            source_id: Some(source),
+            label: format!("s{source}"),
+            status: "ok".into(),
+            queued_at: queued,
+            started_at: Some(started),
+            finished_at: Some(finished),
+            snapshot_id: None,
+            files_processed: None,
+            bytes_processed: None,
+            data_added: None,
+            error: None,
+            stderr: None,
+            payload: None,
+            result: None,
+        }
+    }
+
+    fn ids(run: &[Job]) -> Vec<i64> {
+        run.iter().map(|j| j.id).collect()
+    }
+
+    #[test]
+    fn run_is_the_last_batch() {
+        let day = 86_400;
+        // Yesterday's run, then today's three sources queued together.
+        let jobs = vec![
+            job(5, 3, day, day + 200, day + 400),
+            job(4, 2, day, day + 60, day + 200),
+            job(3, 1, day, day, day + 60),
+            job(2, 2, 0, 30, 90),
+            job(1, 1, 0, 0, 30),
+        ];
+        assert_eq!(ids(&run_of(jobs)), [3, 4, 5]);
+    }
+
+    #[test]
+    fn run_includes_the_retry() {
+        // Source 1 failed at 100, its retry was queued ten minutes later.
+        let jobs = vec![
+            job(4, 1, 700, 700, 760),
+            job(3, 3, 0, 300, 400),
+            job(2, 2, 0, 100, 300),
+            job(1, 1, 0, 0, 100),
+        ];
+        assert_eq!(ids(&run_of(jobs)), [1, 2, 3, 4]);
+    }
+
+    #[test]
+    fn run_of_nothing() {
+        assert!(run_of(Vec::new()).is_empty());
+    }
+}

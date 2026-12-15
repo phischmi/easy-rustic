@@ -201,6 +201,7 @@ pub static TR: Tr = Tr {
     st_last_ok: |a| format!("Letztes erfolgreiches Backup: {a}."),
     st_failed: |s| format!("Backup von „{s}“ fehlgeschlagen"),
     st_last_backup: |w| format!("Letztes Backup {w}"),
+    st_sources: |n| format!("{n} Quellen"),
     m_in_sources: |n| {
         if n == 1 {
             "in 1 Quelle".into()

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.2
+
+- The **All safe** card on the overview sums up the whole last run instead of only its last
+  backup: when it finished, how many sources it covered, how long it took and how much new data
+  it added. Retries after a network error count to the same run.
+
 ## 0.7.1
 
 - **Recent backups** on the overview names the source of each run.

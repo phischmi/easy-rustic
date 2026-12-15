@@ -261,6 +261,8 @@ pub struct Tr {
     pub st_last_ok: fn(&str) -> String,
     pub st_failed: fn(&str) -> String,
     pub st_last_backup: fn(&str) -> String,
+    /// Sources in the last run; only shown for more than one.
+    pub st_sources: fn(usize) -> String,
     pub m_in_sources: fn(usize) -> String,
     pub m_no_quota: fn(&str) -> String,
     pub m_oldest: fn(&str) -> String,

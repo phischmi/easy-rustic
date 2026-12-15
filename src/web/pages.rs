@@ -192,15 +192,45 @@ async fn status_view(s: &AppState, live: &Live) -> AppResult<StatusView> {
         return Ok(v);
     }
 
-    let at = last.finished_at.unwrap_or(last.queued_at);
+    Ok(StatusView::new(
+        "ok",
+        t.st_all_safe,
+        run_summary(&jobs::last_run(&s.db).await?, &last, now),
+    ))
+}
+
+/// "Last backup today at 03:11 · 6 sources · 12 min · 21 MB new data" over
+/// all backups of the last run; `last` stands in when the run is empty.
+fn run_summary(run: &[jobs::Job], last: &jobs::Job, now: i64) -> String {
+    let t = t();
+    let run = if run.is_empty() {
+        std::slice::from_ref(last)
+    } else {
+        run
+    };
+    let at = run
+        .iter()
+        .map(|j| j.finished_at.unwrap_or(j.queued_at))
+        .max()
+        .unwrap_or(last.queued_at);
     let mut parts = vec![(t.st_last_backup)(&fmt::when_lower(at, now))];
-    if let Some(d) = last.duration_secs() {
-        parts.push(fmt::duration(d as u64));
+    let mut sources: Vec<i64> = run.iter().filter_map(|j| j.source_id).collect();
+    sources.sort_unstable();
+    sources.dedup();
+    if sources.len() > 1 {
+        parts.push((t.st_sources)(sources.len()));
     }
-    if let Some(a) = last.data_added {
-        parts.push((t.new_data)(&fmt::bytes(a as u64)));
+    let durations: Vec<i64> = run.iter().filter_map(jobs::Job::duration_secs).collect();
+    if !durations.is_empty() {
+        parts.push(fmt::duration(durations.iter().sum::<i64>().max(0) as u64));
     }
-    Ok(StatusView::new("ok", t.st_all_safe, parts.join(" · ")))
+    let added: Vec<i64> = run.iter().filter_map(|j| j.data_added).collect();
+    if !added.is_empty() {
+        parts.push((t.new_data)(&fmt::bytes(
+            added.iter().sum::<i64>().max(0) as u64
+        )));
+    }
+    parts.join(" · ")
 }
 
 #[derive(Template)]
@@ -523,6 +553,42 @@ mod tests {
                 forecast(&[(0, 100), (8 * DAY, 120)], 110),
                 "Kontingent ist ausgeschöpft"
             );
+        })
+    }
+
+    #[test]
+    fn summary_covers_the_whole_run() {
+        let job = |id, source, started, finished, added| jobs::Job {
+            id,
+            kind: jobs::KIND_BACKUP.into(),
+            source_id: Some(source),
+            label: String::new(),
+            status: "ok".into(),
+            queued_at: 0,
+            started_at: Some(started),
+            finished_at: Some(finished),
+            snapshot_id: None,
+            files_processed: None,
+            bytes_processed: None,
+            data_added: Some(added),
+            error: None,
+            stderr: None,
+            payload: None,
+            result: None,
+        };
+        let run = [
+            job(1, 1, 0, 120, 1_000_000),
+            job(2, 2, 120, 300, 20_000_000),
+            job(3, 3, 300, 360, 0),
+        ];
+        crate::i18n::Lang::De.with(|| {
+            let s = run_summary(&run, &run[2], 400);
+            assert!(
+                s.ends_with(" · 3 Quellen · 6 Min · 21 MB neue Daten"),
+                "{s}"
+            );
+            let one = run_summary(&[], &run[0], 400);
+            assert!(one.ends_with(" · 2 Min · 1,0 MB neue Daten"), "{one}");
         })
     }
 
