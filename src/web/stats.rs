@@ -1,5 +1,5 @@
-//! Statistics: storage over time, new data per period, sources by size and
-//! the largest backups. Charts are plain SVG drawn here; `app.js` adds the
+//! Statistics: storage over time, new data and speed per period, sources by
+//! size and the largest backups. Charts are plain SVG drawn here; `app.js` adds the
 //! tooltips.
 
 use std::collections::BTreeMap;
@@ -157,16 +157,30 @@ pub struct Tick {
 }
 
 fn y_ticks(top: f64, step: f64, y: impl Fn(f64) -> f64) -> Vec<Tick> {
+    y_ticks_with(top, step, y, fmt::bytes)
+}
+
+fn y_ticks_with(
+    top: f64,
+    step: f64,
+    y: impl Fn(f64) -> f64,
+    label: impl Fn(u64) -> String,
+) -> Vec<Tick> {
     let n = (top / step).round() as u64;
     (0..=n)
         .map(|i| {
             let v = i as f64 * step;
             Tick {
                 pos: r1(y(v)),
-                label: fmt::bytes(v as u64),
+                label: label(v as u64),
             }
         })
         .collect()
+}
+
+/// Bytes per second: `45 MB/s`.
+fn speed(bytes_per_sec: u64) -> String {
+    (t().stat_per_sec)(&fmt::bytes(bytes_per_sec))
 }
 
 pub struct Frame {
@@ -399,7 +413,8 @@ pub struct ColumnChart {
     pub frame: Frame,
     pub title: String,
     pub cols: Vec<Column>,
-    /// (period, new data, backups) for the table view, newest first.
+    /// For the table view, newest first: (period, new data, backups) or
+    /// (period, speed, duration).
     pub rows: Vec<(String, String, String)>,
 }
 
@@ -448,35 +463,71 @@ fn column_chart(
     if sums.values().all(|v| v.1 == 0) {
         return None;
     }
+    let entries: Vec<(NaiveDate, u64, String)> = sums
+        .iter()
+        .map(|(d, (bytes, count))| {
+            let value = format!("+{}", fmt::bytes(*bytes));
+            let count = (t.stat_n_backups)(*count);
+            (
+                *d,
+                *bytes,
+                tip(&bucket.label(*d, now), &[("chart-1", &count, &value)]),
+            )
+        })
+        .collect();
+    let (frame, cols) = columns(&entries, bucket, fmt::bytes);
+    let rows = sums
+        .iter()
+        .rev()
+        .filter(|(_, (_, c))| *c > 0)
+        .map(|(d, (b, c))| {
+            (
+                bucket.label(*d, now),
+                format!("+{}", fmt::bytes(*b)),
+                fmt::int(*c as u64),
+            )
+        })
+        .collect();
+    Some(ColumnChart {
+        frame,
+        title: (t.stat_new_title)(bucket.index()),
+        cols,
+        rows,
+    })
+}
 
+/// Frame and columns for one value per period: (period start, value, tooltip).
+/// A value of 0 draws no column.
+fn columns(
+    entries: &[(NaiveDate, u64, String)],
+    bucket: Bucket,
+    label: impl Fn(u64) -> String,
+) -> (Frame, Vec<Column>) {
     let right = W - 16.0;
     let base = H - BOTTOM;
-    let max = sums.values().map(|v| v.0).max().unwrap_or(0) as f64;
+    let max = entries.iter().map(|e| e.1).max().unwrap_or(0) as f64;
     let (top, step) = y_axis(max);
     let y = |v: f64| base - v / top * (base - TOP);
-    let n = sums.len();
-    let slot = (right - LEFT) / n as f64;
+    let n = entries.len();
+    let slot = (right - LEFT) / n.max(1) as f64;
     let bar = (slot - 2.0).clamp(1.0, 24.0);
 
-    let entries: Vec<(NaiveDate, (u64, usize))> = sums.into_iter().collect();
     let cols = entries
         .iter()
         .enumerate()
-        .map(|(i, (d, (bytes, count)))| {
+        .map(|(i, (_, value, tip))| {
             let slot_x = LEFT + i as f64 * slot;
-            let path = if *bytes > 0 {
-                let h = (base - y(*bytes as f64)).max(2.0);
+            let path = if *value > 0 {
+                let h = (base - y(*value as f64)).max(2.0);
                 column_path(slot_x + (slot - bar) / 2.0, bar, base - h, base)
             } else {
                 String::new()
             };
-            let value = format!("+{}", fmt::bytes(*bytes));
-            let count = (t.stat_n_backups)(*count);
             Column {
                 slot_x: r1(slot_x),
                 slot_w: r1(slot),
                 path,
-                tip: tip(&bucket.label(*d, now), &[("chart-1", &count, &value)]),
+                tip: tip.clone(),
             }
         })
         .collect();
@@ -489,31 +540,104 @@ fn column_chart(
             }
         })
         .collect();
-    let rows = entries
-        .iter()
-        .rev()
-        .filter(|(_, (_, c))| *c > 0)
-        .map(|(d, (b, c))| {
-            (
-                bucket.label(*d, now),
-                format!("+{}", fmt::bytes(*b)),
-                fmt::int(*c as u64),
-            )
-        })
-        .collect();
-
-    Some(ColumnChart {
-        frame: Frame {
+    (
+        Frame {
             w: W,
             h: H,
             left: LEFT,
             right,
             top: TOP,
             base,
-            y_ticks: y_ticks(top, step, y),
+            y_ticks: y_ticks_with(top, step, y, label),
             x_ticks,
         },
-        title: (t.stat_new_title)(bucket.index()),
+        cols,
+    )
+}
+
+// Column chart: backup speed per day / week / month --------------------------
+
+/// Checked data and seconds of the successful backups that took at least a
+/// second; their quotient is the speed.
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
+struct Pace {
+    bytes: u64,
+    secs: u64,
+    count: usize,
+}
+
+impl Pace {
+    fn add(&mut self, j: &jobs::Job) {
+        if j.status != "ok" {
+            return;
+        }
+        let (Some(b), Some(d)) = (j.bytes_processed, j.duration_secs()) else {
+            return;
+        };
+        if d < 1 {
+            return;
+        }
+        self.bytes += b.max(0) as u64;
+        self.secs += d as u64;
+        self.count += 1;
+    }
+
+    fn per_sec(self) -> Option<u64> {
+        (self.secs > 0).then(|| self.bytes / self.secs)
+    }
+}
+
+fn speed_chart(backups: &[jobs::Job], bucket: Bucket, since: i64, now: i64) -> Option<ColumnChart> {
+    let t = t();
+    let mut paces: BTreeMap<NaiveDate, Pace> = BTreeMap::new();
+    let mut d = bucket.start(fmt::local_date(since));
+    let last = bucket.start(fmt::local_date(now));
+    while d <= last {
+        paces.insert(d, Pace::default());
+        d = bucket.next(d);
+    }
+    for j in backups {
+        let Some(at) = j.finished_at else { continue };
+        if let Some(p) = paces.get_mut(&bucket.start(fmt::local_date(at))) {
+            p.add(j);
+        }
+    }
+    if paces.values().all(|p| p.count == 0) {
+        return None;
+    }
+    let entries: Vec<(NaiveDate, u64, String)> = paces
+        .iter()
+        .map(|(d, p)| {
+            let v = p.per_sec().unwrap_or(0);
+            let tip = match p.per_sec() {
+                Some(v) => tip(
+                    &bucket.label(*d, now),
+                    &[
+                        ("chart-1", t.stat_col_speed, &speed(v)),
+                        ("", t.stat_col_dur, &fmt::duration(p.secs)),
+                        ("", t.stat_checked, &fmt::bytes(p.bytes)),
+                    ],
+                ),
+                None => bucket.label(*d, now),
+            };
+            (*d, v, tip)
+        })
+        .collect();
+    let (frame, cols) = columns(&entries, bucket, speed);
+    let rows = paces
+        .iter()
+        .rev()
+        .filter_map(|(d, p)| {
+            Some((
+                bucket.label(*d, now),
+                speed(p.per_sec()?),
+                fmt::duration(p.secs),
+            ))
+        })
+        .collect();
+    Some(ColumnChart {
+        frame,
+        title: (t.stat_speed_title)(bucket.index()),
         cols,
         rows,
     })
@@ -531,6 +655,7 @@ pub struct SourceRow {
     pub new: String,
     pub avg: String,
     pub dur: String,
+    pub speed: String,
     pub success: String,
 }
 
@@ -558,6 +683,10 @@ async fn source_rows(s: &AppState, backups: &[jobs::Job]) -> AppResult<Vec<Sourc
             .map(|j| j.data_added.unwrap_or(0).max(0) as u64)
             .sum();
         let durs: Vec<i64> = ok.iter().filter_map(|j| j.duration_secs()).collect();
+        let mut pace = Pace::default();
+        for j in &mine {
+            pace.add(j);
+        }
         let dash = || "–".to_string();
         let size = last_ok
             .as_ref()
@@ -594,6 +723,7 @@ async fn source_rows(s: &AppState, backups: &[jobs::Job]) -> AppResult<Vec<Sourc
                 } else {
                     fmt::duration((durs.iter().sum::<i64>() / durs.len() as i64).max(0) as u64)
                 },
+                speed: pace.per_sec().map_or_else(dash, speed),
                 success: if mine.is_empty() {
                     dash()
                 } else {
@@ -651,6 +781,8 @@ struct Page {
     storage: Option<LineChart>,
     new_data: Option<ColumnChart>,
     new_title: String,
+    speed: Option<ColumnChart>,
+    speed_title: String,
     sources: Vec<SourceRow>,
     largest: Vec<BigRun>,
 }
@@ -796,6 +928,8 @@ async fn page(
         storage: line_chart(&daily(&history), since, now, s.cfg.storage_quota_bytes),
         new_data: column_chart(&backups, bucket, since, now),
         new_title: (t.stat_new_title)(bucket.index()),
+        speed: speed_chart(&backups, bucket, since, now),
+        speed_title: (t.stat_speed_title)(bucket.index()),
         sources: source_rows(&s, &backups).await?,
         largest: biggest(&backups, now),
     };
@@ -838,6 +972,40 @@ mod tests {
             column_path(10.0, 20.0, 50.0, 100.0),
             "M10,100V54Q10,50 14,50H26Q30,50 30,54V100Z"
         );
+    }
+
+    fn backup(status: &str, bytes: i64, secs: i64) -> jobs::Job {
+        jobs::Job {
+            id: 1,
+            kind: jobs::KIND_BACKUP.into(),
+            source_id: Some(1),
+            label: String::new(),
+            status: status.into(),
+            queued_at: 0,
+            started_at: Some(100),
+            finished_at: Some(100 + secs),
+            snapshot_id: None,
+            files_processed: None,
+            bytes_processed: Some(bytes),
+            data_added: None,
+            error: None,
+            stderr: None,
+            payload: None,
+            result: None,
+        }
+    }
+
+    #[test]
+    fn pace_weighs_by_duration() {
+        let mut p = Pace::default();
+        p.add(&backup("ok", 1_000_000_000, 10)); // 100 MB/s
+        p.add(&backup("ok", 0, 90)); // a slow one counts with its time
+        p.add(&backup("failed", 5_000_000_000, 10)); // ignored
+        p.add(&backup("ok", 5_000_000_000, 0)); // too short to measure
+        assert_eq!(p.count, 2);
+        assert_eq!(p.per_sec(), Some(10_000_000));
+        assert_eq!(Pace::default().per_sec(), None);
+        assert_eq!(speed(45_000_000), "45 MB/s");
     }
 
     #[test]

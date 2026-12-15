@@ -653,6 +653,18 @@ pub static TR: Tr = Tr {
         .into()
     },
     stat_new_hint: "What the backups added after deduplication. A spike means many files changed at once.",
+    stat_speed_title: |b| {
+        match b {
+            0 => "Speed per day",
+            1 => "Speed per week",
+            _ => "Speed per month",
+        }
+        .into()
+    },
+    stat_speed_hint: "How much data the backups checked per second: the size of the sources divided by the duration. Unchanged files are quick, new ones have to be read and uploaded. If the value drops for good, check the network or the storage target.",
+    stat_per_sec: |b| format!("{b}/s"),
+    stat_col_speed: "Ø speed",
+    stat_checked: "Checked",
     stat_week_of: |d| format!("Week of {d}"),
     stat_n_backups: |n| {
         if n == 1 {
