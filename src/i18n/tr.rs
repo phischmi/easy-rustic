@@ -261,6 +261,8 @@ pub struct Tr {
     pub st_last_ok: fn(&str) -> String,
     pub st_failed: fn(&str) -> String,
     pub st_last_backup: fn(&str) -> String,
+    /// Sources in the last run; only shown for more than one.
+    pub st_sources: fn(usize) -> String,
     pub m_in_sources: fn(usize) -> String,
     pub m_no_quota: fn(&str) -> String,
     pub m_oldest: fn(&str) -> String,
@@ -582,6 +584,14 @@ pub struct Tr {
     /// 0 per day, 1 per week, 2 per month.
     pub stat_new_title: fn(usize) -> String,
     pub stat_new_hint: &'static str,
+    /// "Speed per day / week / month" (index of the bucket).
+    pub stat_speed_title: fn(usize) -> String,
+    pub stat_speed_hint: &'static str,
+    /// `45 MB` → `45 MB/s`
+    pub stat_per_sec: fn(&str) -> String,
+    pub stat_col_speed: &'static str,
+    /// Tooltip row: data the backups went through.
+    pub stat_checked: &'static str,
     pub stat_week_of: fn(&str) -> String,
     pub stat_n_backups: fn(usize) -> String,
     /// Axis label: day of month and month (0-based).

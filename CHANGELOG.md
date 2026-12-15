@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.0 (backup speed)
+
+- **Statistics** shows the speed of the backups per day, week or month: how much data they
+  checked per second (size of the sources divided by the duration), with duration and checked
+  data in the tooltip. A drop that lasts points to the network or the storage target.
+- **Sources by size** on the statistics page has a new column **Ø speed** per source.
+- The **All safe** card on the overview sums up the whole last run instead of only its last
+  backup: when it finished, how many sources it covered, how long it took and how much new data
+  it added. Retries after a network error count to the same run.
+
 ## 0.7.1
 
 - **Recent backups** on the overview names the source of each run.

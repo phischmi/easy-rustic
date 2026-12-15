@@ -201,6 +201,7 @@ pub static TR: Tr = Tr {
     st_last_ok: |a| format!("Letztes erfolgreiches Backup: {a}."),
     st_failed: |s| format!("Backup von „{s}“ fehlgeschlagen"),
     st_last_backup: |w| format!("Letztes Backup {w}"),
+    st_sources: |n| format!("{n} Quellen"),
     m_in_sources: |n| {
         if n == 1 {
             "in 1 Quelle".into()
@@ -669,6 +670,18 @@ pub static TR: Tr = Tr {
         .into()
     },
     stat_new_hint: "Was die Backups nach der Deduplizierung hinzugefügt haben. Ein Ausschlag heißt: Viele Dateien haben sich auf einmal geändert.",
+    stat_speed_title: |b| {
+        match b {
+            0 => "Geschwindigkeit pro Tag",
+            1 => "Geschwindigkeit pro Woche",
+            _ => "Geschwindigkeit pro Monat",
+        }
+        .into()
+    },
+    stat_speed_hint: "Wie viele Daten die Backups pro Sekunde geprüft haben: Größe der Quellen geteilt durch die Dauer. Unveränderte Dateien gehen schnell, neue müssen gelesen und hochgeladen werden. Fällt der Wert dauerhaft ab, lohnt ein Blick auf Netzwerk oder Speicherziel.",
+    stat_per_sec: |b| format!("{b}/s"),
+    stat_col_speed: "Ø Tempo",
+    stat_checked: "Geprüft",
     stat_week_of: |d| format!("Woche ab {d}"),
     stat_n_backups: |n| {
         if n == 1 {
