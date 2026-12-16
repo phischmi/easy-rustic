@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.2
+
+- Login page: the app name sits next to the logo instead of below it, as in the sibling apps.
+- README shows the app logo at the top.
+
 ## 0.8.1
 
 - Finer app icon: soft light-to-shade gradients on every surface and fading highlights, same shapes, colours and shadow. Light and dark themes as before.
