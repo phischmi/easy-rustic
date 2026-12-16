@@ -1,3 +1,5 @@
+<img src="static/favicon.svg" alt="" width="72" align="right">
+
 # easy-rustic
 
 A simple web UI for backups, made for people who don't want to think about backups, with Home Assistant
