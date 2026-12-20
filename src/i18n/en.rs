@@ -883,6 +883,9 @@ fn msg(m: &Msg) -> String {
         Msg::DumpFailed { database, error } => format!(
             "The dump of {database} failed: {error}. Is easy-rustic in the same Docker network as the database?"
         ),
+        Msg::DumpClientTooOld { database, server, client } => format!(
+            "The dump of {database} failed: the database runs Postgres {server}, but easy-rustic only has pg_dump {client}. Update easy-rustic to an image with a newer Postgres client."
+        ),
         Msg::RestoreTestPassed { files, dumps } => {
             let mut s = format!("{files} files restored and verified");
             if *dumps > 0 {
