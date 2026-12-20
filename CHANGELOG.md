@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.3
+
+- The image now ships the Postgres 19 client (Alpine 3.25), so databases that run Postgres 19
+  can be dumped again. It still dumps every older server.
+- When a database server is newer than the `pg_dump` in the image, the run says so and names both
+  versions, instead of asking whether easy-rustic is in the database's Docker network.
+
 ## 0.8.2
 
 - Login page: the app name sits next to the logo instead of below it, as in the sibling apps.

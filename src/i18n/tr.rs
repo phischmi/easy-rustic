@@ -68,6 +68,12 @@ pub enum Msg {
         database: String,
         error: String,
     },
+    /// The database server is newer than the pg_dump in this image.
+    DumpClientTooOld {
+        database: String,
+        server: String,
+        client: String,
+    },
     RestoreTestPassed {
         files: usize,
         dumps: usize,

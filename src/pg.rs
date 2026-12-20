@@ -218,10 +218,32 @@ pub async fn dump(db: &Database, dir: &Path) -> Result<PathBuf, Msg> {
     if !out.status.success() {
         let _ = std::fs::remove_file(&part);
         let err = String::from_utf8_lossy(&out.stderr);
+        if let Some((server, client)) = version_mismatch(&err) {
+            return Err(Msg::DumpClientTooOld {
+                database: db.label(),
+                server,
+                client,
+            });
+        }
         return Err(failed(err.trim().lines().last().unwrap_or("").to_string()));
     }
     std::fs::rename(&part, &path).map_err(|e| failed(e.to_string()))?;
     Ok(path)
+}
+
+/// Reads pg_dump's refusal to dump a newer server, e.g.
+/// `pg_dump: detail: server version: 19.0 (Debian 19.0-1.pgdg12+1); pg_dump version: 18.7`,
+/// and returns the server and client versions.
+fn version_mismatch(stderr: &str) -> Option<(String, String)> {
+    if !stderr.contains("server version mismatch") {
+        return None;
+    }
+    let line = stderr.lines().find(|l| l.contains("server version:"))?;
+    let (_, rest) = line.split_once("server version:")?;
+    let (server, client) = rest.split_once("; pg_dump version:")?;
+    let server = server.split_whitespace().next()?.to_string();
+    let client = client.split_whitespace().next()?.to_string();
+    Some((server, client))
 }
 
 /// Checks that a dump can be read back (`pg_restore --list`).
@@ -243,6 +265,20 @@ pub async fn readable(file: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recognises_a_server_newer_than_pg_dump() {
+        let err = "pg_dump: error: aborting because of server version mismatch\n\
+                   pg_dump: detail: server version: 19.0 (Debian 19.0-1.pgdg12+1); pg_dump version: 18.7\n";
+        assert_eq!(
+            version_mismatch(err),
+            Some(("19.0".to_string(), "18.7".to_string()))
+        );
+        assert_eq!(
+            version_mismatch("pg_dump: error: connection to server failed"),
+            None
+        );
+    }
 
     #[test]
     fn reads_the_official_image_variables() {

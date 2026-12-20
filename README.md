@@ -228,7 +228,8 @@ User, password and database name come from the container's `POSTGRES_USER`, `POS
 
 The password goes to `pg_dump` in its environment, never on the command line or into a log. The page
 **What is backed up?** lists the databases found and says when easy-rustic is not in a database's
-network. The image contains the Postgres 18 client, which can dump every older server.
+network. The image contains the Postgres 19 client, which can dump every server up to version 19. A newer
+server is reported as such on the run, not as a network problem.
 
 ## Restore test
 
@@ -341,12 +342,12 @@ restic -r sftp:user@host:/backups/nas -o sftp.args='-i ~/.ssh/id_ed25519' snapsh
 For another port use `sftp://user@host:23//backups/nas`.
 
 A database comes back from its dump. Restore the file, then load it into an **empty** database with
-`pg_restore` of version 18 or newer (the dumps are made by the Postgres 18 client), e.g. with the
+`pg_restore` of version 19 or newer (the dumps are made by the Postgres 19 client), e.g. with the
 official image:
 
 ```sh
 restic restore latest --target ./restore --include /data/dumps
-docker run --rm -it --network <db-network> -v ./restore/data/dumps:/dumps postgres:18 \
+docker run --rm -it --network <db-network> -v ./restore/data/dumps:/dumps postgres:19 \
   pg_restore -h <db-container> -U <user> -d <empty-database> --no-owner /dumps/<container>-<db>.dump
 ```
 

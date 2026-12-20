@@ -11,7 +11,9 @@
 
 ARG RUST_VERSION=1.100
 # >>> project-specific
-ARG ALPINE_VERSION=3.24
+ARG ALPINE_VERSION=3.25
+# Newest Postgres client: it dumps every server up to this major version.
+ARG PG_MAJOR=19
 # <<< project-specific
 
 FROM --platform=$BUILDPLATFORM rust:${RUST_VERSION}-slim-trixie AS builder
@@ -58,7 +60,7 @@ RUN apk add --no-cache ca-certificates tzdata
 # the server keys it has seen under /data, so they survive a new container.
 FROM --platform=$BUILDPLATFORM alpine:${ALPINE_VERSION} AS pg
 ARG TARGETARCH
-ARG PG_MAJOR=18
+ARG PG_MAJOR
 RUN arch="$(case "$TARGETARCH" in amd64) echo x86_64 ;; arm64) echo aarch64 ;; esac)" \
  && apk add --no-cache --no-scripts --initdb --root /pg --arch "$arch" \
       --keys-dir "/usr/share/apk/keys/$arch" --repositories-file /etc/apk/repositories \
@@ -69,6 +71,7 @@ RUN arch="$(case "$TARGETARCH" in amd64) echo x86_64 ;; arm64) echo aarch64 ;; e
  && rm -rf /pg/etc/apk /pg/lib/apk /pg/var /pg/dev /pg/proc /pg/sys
 
 FROM alpine:${ALPINE_VERSION}
+ARG PG_MAJOR
 LABEL org.opencontainers.image.description="Simple web UI for backups with rustic (restic-compatible) and Home Assistant integration" \
       org.opencontainers.image.licenses="AGPL-3.0-or-later"
 
@@ -76,7 +79,7 @@ COPY --from=certs /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certifica
 # rustic reads TZ from the system time zone database for snapshot times.
 COPY --from=certs /usr/share/zoneinfo /usr/share/zoneinfo
 COPY --from=pg /pg/ /
-ENV PATH="/usr/libexec/postgresql18:$PATH"
+ENV PATH="/usr/libexec/postgresql${PG_MAJOR}:$PATH"
 COPY --from=builder /app /app
 
 # Runs as root: it must read files of any owner. Drop capabilities in
