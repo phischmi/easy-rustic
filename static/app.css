@@ -186,7 +186,6 @@ progress.bar-lg::-moz-progress-bar { background: var(--info); }
 .ha-head { display: flex; align-items: center; gap: 12px; }
 .ha-icon { width: 40px; height: 40px; border-radius: 10px; background: var(--info-bg); color: var(--info); display: flex; align-items: center; justify-content: center; }
 .ha-icon svg { width: 22px; height: 22px; }
-.soon { display: flex; flex-direction: column; gap: 8px; max-width: 640px; }
 
 /* Login */
 body:has(> .login) { min-height: 100vh; display: flex; flex-direction: column; }

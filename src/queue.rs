@@ -40,7 +40,6 @@ pub struct Live {
 
 #[derive(Debug, Clone)]
 pub struct RunningJob {
-    pub id: i64,
     pub kind: String,
     pub label: String,
     pub started_at: i64,
@@ -271,7 +270,6 @@ impl Queue {
         tracing::info!(id = job.id, kind = %job.kind, label = %job.label, "job started");
         self.inner.live.send_modify(|l| {
             l.running = Some(RunningJob {
-                id: job.id,
                 kind: job.kind.clone(),
                 label: job.label.clone(),
                 started_at: job.started_at.unwrap_or_else(db::now),

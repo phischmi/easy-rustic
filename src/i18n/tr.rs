@@ -218,7 +218,6 @@ pub struct Tr {
     pub date: fn(u32, usize, Option<i32>) -> String,
     pub ago: fn(i64) -> String,
     // overview
-    pub no_data: &'static str,
     pub retry: &'static str,
     pub backup_now: &'static str,
     pub show_all: &'static str,

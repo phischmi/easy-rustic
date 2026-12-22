@@ -107,21 +107,20 @@ async fn exercise(repo: &str) {
     browse_restore_and_clean_up(&engine, tmp.path()).await;
 }
 
-/// M3: list, search index, restore, download, retention, prune, check.
+/// M3: search index, restore, download, retention, prune, check.
 async fn browse_restore_and_clean_up(engine: &RusticEngine, tmp: &Path) {
     let snaps = engine.snapshots().await.unwrap();
     let snap = &snaps.iter().max_by_key(|s| s.time).unwrap().id;
     let base = snaps[0].paths[0].clone();
 
-    let names: Vec<String> = engine
-        .list(snap, &base)
-        .await
-        .unwrap()
-        .iter()
-        .map(|e| e.name().to_string())
-        .collect();
-    assert_eq!(names, ["a.txt", "sub"]);
     let all = engine.walk(snap).await.unwrap();
+    let mut names: Vec<&str> = all
+        .iter()
+        .filter_map(|e| e.path.strip_prefix(&format!("{base}/")))
+        .filter(|name| !name.contains('/'))
+        .collect();
+    names.sort_unstable();
+    assert_eq!(names, ["a.txt", "sub"]);
     let big = all
         .iter()
         .find(|e| e.path == format!("{base}/sub/b.bin"))
