@@ -65,7 +65,7 @@ plurals and word order are up to each language.
 5. In the overview click **Set up storage target** once. This creates the repository and the bucket if
    it does not exist yet (for S3 the key needs the right to create buckets for that; otherwise create the
    bucket at your provider first).
-6. Under **What is backed up?** add your folders, under **Settings** enter your MQTT broker and
+6. Under **Sources** add your folders, under **Settings** enter your MQTT broker and
    the backup time, then click **Back up now** once.
 
 ## Configuration
@@ -172,7 +172,7 @@ container stops, the entities show as unavailable.
 
 ## Restoring files
 
-**Restore files** shows one point in time per day. Pick one, open folders or search by name (the
+**Restore** shows one point in time per day. Pick one, open folders or search by name (the
 file list of a state is read once and kept in the database), tick files or folders and press
 **Restore**. They go into a new folder below `/restore`, e.g.
 `/restore/2026-12-09_1430/sources/volume1/Fotos/…`; nothing is ever overwritten. A single file can be
@@ -227,7 +227,7 @@ User, password and database name come from the container's `POSTGRES_USER`, `POS
 | `rustic.pg.port` | `5432` | port inside the network |
 
 The password goes to `pg_dump` in its environment, never on the command line or into a log. The page
-**What is backed up?** lists the databases found and says when easy-rustic is not in a database's
+**Sources** lists the databases found and says when easy-rustic is not in a database's
 network. The image contains the Postgres 19 client, which can dump every server up to version 19. A newer
 server is reported as such on the run, not as a network problem.
 

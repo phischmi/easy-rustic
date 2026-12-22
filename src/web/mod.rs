@@ -40,6 +40,10 @@ pub static ASSET_VERSION: std::sync::LazyLock<String> = std::sync::LazyLock::new
         include_bytes!("../../static/app.js"),
         include_bytes!("../../static/nav.js"),
         include_bytes!("../../static/favicon.svg"),
+        include_bytes!("../../static/apple-touch-icon.png"),
+        include_bytes!("../../static/icon-192.png"),
+        include_bytes!("../../static/icon-512.png"),
+        include_bytes!("../../static/icon-maskable-512.png"),
     ]
     .concat()
     {
@@ -158,7 +162,34 @@ async fn healthz(State(s): State<AppState>) -> Response {
     }
 }
 
+/// The web app manifest with `?v=<version>` on its icon URLs, so an
+/// installed app and the browser fetch new icons after an update (the icons
+/// themselves are cached for good).
+fn manifest() -> String {
+    let icon = |file: &str| format!("/static/{file}?v={}\"", ASSET_VERSION.as_str());
+    include_str!("../../static/manifest.webmanifest")
+        .replace("/static/icon-192.png\"", &icon("icon-192.png"))
+        .replace("/static/icon-512.png\"", &icon("icon-512.png"))
+        .replace(
+            "/static/icon-maskable-512.png\"",
+            &icon("icon-maskable-512.png"),
+        )
+        .replace("/static/favicon.svg\"", &icon("favicon.svg"))
+}
+
 async fn static_file(Path(name): Path<String>) -> Response {
+    if name == "manifest.webmanifest" {
+        // A fixed URL that Chrome re-reads to update an installed app, so it
+        // must be revalidated.
+        return (
+            [
+                (header::CONTENT_TYPE, "application/manifest+json"),
+                (header::CACHE_CONTROL, "no-cache"),
+            ],
+            manifest(),
+        )
+            .into_response();
+    }
     let (body, ctype): (&'static [u8], &str) = match name.as_str() {
         "app.css" => (
             include_bytes!("../../static/app.css"),
@@ -182,6 +213,16 @@ async fn static_file(Path(name): Path<String>) -> Response {
         ),
         "inter.woff2" => (include_bytes!("../../static/inter.woff2"), "font/woff2"),
         "favicon.svg" => (include_bytes!("../../static/favicon.svg"), "image/svg+xml"),
+        "apple-touch-icon.png" => (
+            include_bytes!("../../static/apple-touch-icon.png"),
+            "image/png",
+        ),
+        "icon-192.png" => (include_bytes!("../../static/icon-192.png"), "image/png"),
+        "icon-512.png" => (include_bytes!("../../static/icon-512.png"), "image/png"),
+        "icon-maskable-512.png" => (
+            include_bytes!("../../static/icon-maskable-512.png"),
+            "image/png",
+        ),
         _ => return StatusCode::NOT_FOUND.into_response(),
     };
     (

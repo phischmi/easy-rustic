@@ -490,3 +490,35 @@ async fn footer_follows_language() {
         }
     }
 }
+
+/// Android takes the start screen's logo from the manifest; without large
+/// icons there it scales up a small one.
+#[tokio::test]
+async fn manifest_and_its_icons_are_served_without_login() {
+    let (app, _t) = app().await;
+    let get = |uri: String| {
+        app.clone()
+            .oneshot(Request::get(uri).body(Body::empty()).unwrap())
+    };
+
+    let html = body(get("/login".into()).await.unwrap()).await;
+    assert!(html.contains(r#"<link rel="manifest" href="/static/manifest.webmanifest">"#));
+
+    let resp = get("/static/manifest.webmanifest".into()).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert_eq!(resp.headers()[header::CACHE_CONTROL], "no-cache");
+    let m: serde_json::Value = serde_json::from_str(&body(resp).await).unwrap();
+    let icons = m["icons"].as_array().unwrap();
+    assert!(icons.iter().any(|i| i["sizes"] == "512x512"));
+    assert!(icons.iter().any(|i| i["purpose"] == "maskable"));
+    for i in icons {
+        let src = i["src"].as_str().unwrap();
+        assert!(src.contains("?v="), "{src}");
+        let resp = get(src.into()).await.unwrap();
+        assert_eq!(resp.status(), StatusCode::OK, "{src}");
+        assert_eq!(
+            resp.headers()[header::CONTENT_TYPE],
+            *i["type"].as_str().unwrap()
+        );
+    }
+}
