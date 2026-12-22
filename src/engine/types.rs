@@ -27,8 +27,6 @@ pub struct BackupSummary {
     pub total_files_processed: u64,
     pub total_bytes_processed: u64,
     pub data_added: u64,
-    /// Files or folders that could not be read; the rest is saved.
-    pub error_count: u64,
 }
 
 #[derive(Debug, Clone)]

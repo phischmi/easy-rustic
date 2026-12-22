@@ -401,7 +401,6 @@ impl BackupEngine for Fake {
             total_files_processed: 1,
             total_bytes_processed: size,
             data_added: size,
-            error_count: 0,
         })
     }
     async fn snapshots(&self) -> Result<Vec<Snapshot>> {
@@ -411,9 +410,6 @@ impl BackupEngine for Fake {
         Ok(RepoStats {
             stored_bytes: self.snaps.lock().unwrap().iter().map(|s| s.1).sum(),
         })
-    }
-    async fn list(&self, _: &str, _: &str) -> Result<Vec<Entry>> {
-        Ok(vec![])
     }
     async fn walk(&self, _: &str) -> Result<Vec<Entry>> {
         Ok(vec![])

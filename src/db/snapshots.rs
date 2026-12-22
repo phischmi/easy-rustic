@@ -196,22 +196,6 @@ pub async fn lookup(db: &Db, snapshot: &str, paths: &[String]) -> Result<Vec<Ent
     Ok(out)
 }
 
-/// Total size of the files at or below `path`.
-pub async fn size_below(db: &Db, snapshot: &str, path: &str) -> Result<u64> {
-    let below = prefix(path);
-    let n: Option<i64> = sqlx::query_scalar(
-        "SELECT sum(size) FROM snapshot_files WHERE snapshot_id = ? AND is_dir = 0 \
-         AND (path = ? OR substr(path, 1, length(?)) = ?)",
-    )
-    .bind(snapshot)
-    .bind(path)
-    .bind(&below)
-    .bind(&below)
-    .fetch_one(db)
-    .await?;
-    Ok(n.unwrap_or(0) as u64)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

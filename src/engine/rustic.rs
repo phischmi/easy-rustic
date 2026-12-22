@@ -118,9 +118,9 @@ fn find_snapshot<S: rustic_core::Open>(repo: &Repository<S>, id: &str) -> Res<Sn
     repo.get_snapshot_from_str(id, |_| true).map_err(rustic_err)
 }
 
-fn ls_opts(recursive: bool) -> LsOptions {
+fn ls_opts() -> LsOptions {
     let mut o = LsOptions::default();
-    o.recursive = recursive;
+    o.recursive = true;
     o
 }
 
@@ -396,7 +396,6 @@ impl BackupEngine for RusticEngine {
                     total_files_processed: s.total_files_processed,
                     total_bytes_processed: s.total_bytes_processed,
                     data_added: s.data_added,
-                    error_count: s.error_count,
                 })
             })
             .await?;
@@ -439,30 +438,6 @@ impl BackupEngine for RusticEngine {
         Ok(stats)
     }
 
-    async fn list(&self, snapshot: &str, path: &str) -> Result<Vec<Entry>> {
-        let (id, path) = (snapshot.to_string(), path.to_string());
-        let reads = self.reads.clone();
-        let out = self
-            .blocking("list", Some(QUICK_TIMEOUT), move |cfg| {
-                let _read = reads.read().unwrap_or_else(|e| e.into_inner());
-                let repo = opened(&cfg, NoProgressBars)?
-                    .to_indexed()
-                    .map_err(rustic_err)?;
-                let snap = find_snapshot(&repo, &id)?;
-                let node = repo
-                    .node_from_snapshot_and_path(&snap, &path)
-                    .map_err(rustic_err)?;
-                let mut out = Vec::new();
-                for item in repo.ls(&node, &ls_opts(false)).map_err(rustic_err)? {
-                    let (rel, n) = item.map_err(rustic_err)?;
-                    out.push(entry(join(&path, &rel), &n));
-                }
-                Ok(out)
-            })
-            .await?;
-        Ok(out)
-    }
-
     async fn walk(&self, snapshot: &str) -> Result<Vec<Entry>> {
         let id = snapshot.to_string();
         let reads = self.reads.clone();
@@ -477,7 +452,7 @@ impl BackupEngine for RusticEngine {
                     .node_from_snapshot_and_path(&snap, "/")
                     .map_err(rustic_err)?;
                 let mut out = Vec::new();
-                for item in repo.ls(&node, &ls_opts(true)).map_err(rustic_err)? {
+                for item in repo.ls(&node, &ls_opts()).map_err(rustic_err)? {
                     let (rel, n) = item.map_err(rustic_err)?;
                     out.push(entry(join("/", &rel), &n));
                 }
@@ -514,7 +489,7 @@ impl BackupEngine for RusticEngine {
                     let target = target.to_string_lossy();
                     let dest =
                         LocalDestination::new(&target, true, !node.is_dir()).map_err(rustic_err)?;
-                    let recursive = ls_opts(true);
+                    let recursive = ls_opts();
                     let ls = || repo.ls(&node, &recursive).map_err(rustic_err);
                     let plan = repo
                         .prepare_restore(&opts, ls()?, &dest, false)
@@ -554,7 +529,7 @@ impl BackupEngine for RusticEngine {
             .compression_method(zip::CompressionMethod::Stored)
             .large_file(true);
         let mut z = zip::ZipWriter::new_stream(w);
-        for item in repo.ls(&node, &ls_opts(true)).map_err(rustic_err)? {
+        for item in repo.ls(&node, &ls_opts()).map_err(rustic_err)? {
             let (rel, n) = item.map_err(rustic_err)?;
             let name = format!("{root}/{}", rel.to_string_lossy());
             if n.is_dir() {
@@ -695,7 +670,7 @@ impl BackupEngine for RusticEngine {
                     let target = dest.join(path.trim_start_matches('/'));
                     let target = target.to_string_lossy();
                     let dest = LocalDestination::new(&target, true, true).map_err(rustic_err)?;
-                    let recursive = ls_opts(true);
+                    let recursive = ls_opts();
                     let ls = || repo.ls(&node, &recursive).map_err(rustic_err);
                     let plan = repo
                         .prepare_restore(&restore, ls()?, &dest, false)

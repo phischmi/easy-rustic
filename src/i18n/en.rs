@@ -139,7 +139,6 @@ pub static TR: Tr = Tr {
     date,
     ago,
     // overview
-    no_data: "No data yet",
     retry: "Try again",
     backup_now: "Back up now",
     show_all: "Show all",

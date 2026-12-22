@@ -54,9 +54,7 @@ pub trait BackupEngine: Send + Sync {
     async fn backup(&self, src: &BackupSource, progress: &ProgressTx) -> Result<BackupSummary>;
     async fn snapshots(&self) -> Result<Vec<Snapshot>>;
     async fn stats(&self) -> Result<RepoStats>;
-    /// Direct children of a folder in a snapshot.
-    async fn list(&self, snapshot: &str, path: &str) -> Result<Vec<Entry>>;
-    /// Every file and folder of a snapshot, for the search.
+    /// Every file and folder of a snapshot, for browsing and the search.
     async fn walk(&self, snapshot: &str) -> Result<Vec<Entry>>;
     /// Restore `paths` below `dest`, keeping their path inside the snapshot.
     async fn restore(
