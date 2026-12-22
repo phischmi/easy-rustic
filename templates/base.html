@@ -4,10 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f6f7f9">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0f1115">
   <meta name="htmx-config" content='{"includeIndicatorStyles":false,"allowEval":false}'>
   <script src="/static/nav.js?v={{ crate::web::ASSET_VERSION.as_str() }}"></script>
   <title>{% block title %}{% endblock %} · {{ layout.app }}</title>
   <link rel="icon" href="/static/favicon.svg?v={{ crate::web::ASSET_VERSION.as_str() }}" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ crate::web::ASSET_VERSION.as_str() }}">
+  <link rel="manifest" href="/static/manifest.webmanifest">
   <link rel="stylesheet" href="/static/app.css?v={{ crate::web::ASSET_VERSION.as_str() }}">
   <script src="/static/app.js?v={{ crate::web::ASSET_VERSION.as_str() }}" defer></script>
   <script src="/static/htmx.min.js?v={{ crate::web::ASSET_VERSION.as_str() }}" defer></script>

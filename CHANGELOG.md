@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.4
+
+- Installed as an app on Android or iOS, the icon and the start screen are sharp: easy-rustic now has
+  a web app manifest with large icons, like the sibling apps. Remove the app from the home screen
+  and install it again to get them.
+- Shorter menu items: "What is backed up?" is now **Sources**, "Restore files" is now **Restore**.
+
 ## 0.8.3
 
 - The image now ships the Postgres 19 client (Alpine 3.25), so databases that run Postgres 19
